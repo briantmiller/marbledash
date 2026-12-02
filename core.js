@@ -25,6 +25,16 @@
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m].s0 <= s) lo = m; else hi = m - 1; }
     return a[lo];
   }
+  // the marble's path through a funnel: spirals down the cone, then drops through the hole to the track below. u = 0..1
+  function funnelPos(p, u) {
+    const Rin = 0.8, top = p.y0 - 0.15;
+    if (u < 0.8) {
+      const v = u / 0.8, rho = p.R0 - (p.R0 - Rin) * Math.pow(v, 0.85), phi = Math.PI + v * 2.25 * Math.PI * 2;
+      return { s: p.sc + rho * Math.cos(phi), x: p.cx + rho * Math.sin(phi), y: top - p.depth * (p.R0 - rho) / (p.R0 - Rin) + R };
+    }
+    const v = (u - 0.8) / 0.2, yb = top - p.depth + R;
+    return { s: p.sc, x: p.cx, y: yb + (p.y1 + R - yb) * v * v };
+  }
   function obX(o, t) { return o.amp ? o.bx + o.amp * Math.sin(t * o.spd + o.ph) : o.x; }
 
   /* ---------------- Level building blocks ----------------
@@ -52,11 +62,60 @@
     start(b) { b.p(16).c(5, 0, .4, .95); },
     hint(b, txt) { b.p(9).hint(txt, 0).c(2); },
     line(b, len) { len = len || 14; b.p(len).c(Math.round(len / 3)); },
-    curves(b, n, w) { for (let i = 0; i < (n || 3); i++) b.p(16, { dx: (i % 2 ? -1 : 1) * 4, dy: i % 2 ? 0.8 : -1.6, w }).c(6); },
+    // turn (degrees, + = left) and height change spread smoothly over n pieces
+    sweep(b, len, deg, dy, n, o, coins) {
+      n = n || Math.max(3, Math.round(len / 7));
+      const ws = []; for (let i = 0; i < n; i++) ws.push(Math.sin(Math.PI * (i + 0.5) / n) + 0.12);
+      const sum = ws.reduce((a, v) => a + v, 0);
+      for (let i = 0; i < n; i++) { b.p(len / n, Object.assign({ turn: deg * ws[i] / sum, dy: dy * ws[i] / sum }, o || {})); if (coins) b.c(coins, 0, 0.2, 0.8); }
+    },
+    // a smooth vertical curve. shape: ease (gentle-steep-gentle), in (gets steeper: a kicker ramp), out
+    curve(b, len, dy, n, shape, o, coins) {
+      const ws = []; for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; ws.push(shape === 'in' ? u * u + 0.15 : shape === 'out' ? (1 - u) * (1 - u) + 0.15 : Math.sin(Math.PI * u) + 0.15); }
+      const sum = ws.reduce((a, v) => a + v, 0);
+      for (let i = 0; i < n; i++) { b.p(len / n, Object.assign({ dy: dy * ws[i] / sum }, o || {})); if (coins) b.c(coins, 0, 0.2, 0.8); }
+    },
+    // long swooping S-bends that rise and fall
+    curves(b, n, w) { for (let i = 0; i < (n || 3); i++) S.sweep(b, 34, (i % 2 ? -1 : 1) * 80, i % 2 ? 3 : -6, 6, { w, rail: 1 }, 2); b.p(6).c(2); },
+    bend(b, deg, dy, len) { S.sweep(b, len || Math.abs(deg) * 0.3 + 14, deg, dy || 0, 6, { rail: 1 }, 2); b.p(6).c(2); },
+    // switchback hairpins zig-zagging down
+    hairpins(b, n, drop) { b.p(6, { rail: 2 }); for (let i = 0; i < (n || 2); i++) { S.sweep(b, 34, (i % 2 ? -1 : 1) * 180, -(drop || 5), 7, { rail: 2 }, 1); b.p(8, { dy: -1.5, rail: 2 }).c(2); } },
+    // corkscrew tower: round and round, down and down, inside a clear tube
+    spiral(b, turns, drop, rad) {
+      rad = rad || 11; turns = turns || 2; drop = Math.max(drop || 0, turns * 10); const q = Math.round(turns * 4), len = Math.PI * 2 * rad / 4, dir = b.spin = -(b.spin || 1);
+      b.p(6, { rail: 2 }).c(2);
+      for (let i = 0; i < q; i++) { b.p(len, { turn: 90 * dir, dy: -drop / q, rail: 2, tube: true, spiral: { rad, dir, first: i === 0 } }); b.c(2, 0, .25, .75); }
+      b.p(10, { rail: 2 }).c(3);
+    },
+    // a big funnel: the marble swirls round the cone and drops out the bottom
+    funnel(b) { b.p(12, { rail: 2 }).c(3, 0, .3, .9); b.funnel(); b.p(20, { rail: 2 }).c(4, 0, .4, .9); },
+    // conveyor lift that carries the marble up a steep climb at a steady speed
+    lift(b, h) {
+      h = h || 10; b.p(6, { rail: 2 }).c(2);
+      b.p(5, { dy: h * 0.1, lift: true, rail: 2 }); b.p(h * 1.6, { dy: h * 0.8, lift: true, rail: 2 }).c(Math.max(3, Math.round(h / 2)), 0, .1, .9); b.p(5, { dy: h * 0.1, lift: true, rail: 2 });
+      b.p(8, { rail: 2 }).c(2);
+    },
+    // steep chute inside a clear tube
+    chute(b, h) { h = h || 12; S.sweep(b, h * 2.4 + 10, 0, -h, 6, { rail: 2, tube: true }, 2); b.p(12).c(3); },
+    hill(b, h) { h = h || 6; S.curve(b, h * 2.6 + 8, h, 5, 'ease', { rail: 1 }, 2); S.curve(b, h * 2.6 + 8, -h, 5, 'ease', { rail: 1 }, 2); b.p(6).c(2); },
+    down(b, h) { S.bigDrop(b, h || 10); },
+    bigDrop(b, h, deg) { h = h || 10; S.sweep(b, h * 3 + 14, deg || 0, -h, Math.max(6, Math.round(h / 2)), { rail: 1 }, 2); b.p(14).c(4); },
+    // roll down into a deep dip, up a steep ramp, and fly off the end over a gap. Rolling off clears the gap; JUMP at the lip goes much higher.
+    valleyJump(b, depth, gap, drop) {
+      depth = depth || 8; gap = gap || 5; drop = drop == null ? 2 : drop;
+      b.p(8, { tag: 'valley' }).c(2);
+      S.curve(b, depth * 3 + 10, -depth, 6, 'ease', { rail: 1 }, 2);
+      S.curve(b, depth * 1.4 + 6, depth * 0.7, 5, 'in', { rail: 2, kicker: true }, 1);
+      b.g(gap * (b.d === 0 ? 0.8 : 1), { dy: -drop, raw: true }).c(5, 0, 0.1, 0.9, 0, 1.3).c(3, 0, 0.3, 0.7, 0, 6);
+      b.p(64).c(6, 0, 0.3, 0.6);
+    },
+    // a row of big bumps
+    rollers(b, n, a) { a = a || 3; for (let i = 0; i < (n || 3); i++) { S.curve(b, a * 3.4, a, 3, 'ease', { rail: 1 }); b.c(2, 0, .6, .9); S.curve(b, a * 3.4, -a, 3, 'ease', { rail: 1 }); b.c(1, 0, .5, .5); } b.p(8).c(2); },
+    climb(b, h) { S.lift(b, h || 8); },
     zig(b) { b.p(20).c(4, -.7, .1, .45, .7).c(4, .7, .55, .9, -.7); },
     power(b, type) { b.p(10).w(type, .5, 0); },
-    slalom(b, type, n) {
-      n = n || 3; b.p(12 * n + 4); const moving = type === 'saw' || type === 'slider';
+    slalom(b, type, n, deg) {
+      n = n || 3; b.p(12 * n + 4, { turn: deg || 0, rail: deg ? 1 : 0 }); const moving = type === 'saw' || type === 'slider';
       for (let i = 0; i < n; i++) {
         const t = (i + .7) / (n + .4), x = i % 2 ? .55 : -.55;
         if (moving) { b.o(type, t, 0, { amp: .8, ph: i * 2, d: i > 2 ? 1 : 0 }); b.c(3, 0, t + .08, t + .2); }
@@ -64,34 +123,14 @@
       }
     },
     hops(b, n, len) { b.p(6); for (let i = 0; i < (n || 3); i++) { b.g(len || 3).c(3); b.p(12).c(3); } },
-    steps(b, n) { for (let i = 0; i < (n || 3); i++) { b.p(11, { dy: 1.5 }).c(3); b.g(2.5).c(3); } b.p(12).c(3); },
-    hill(b) { S.curve(b, 16, 2.5, 3, 'ease', { rail: 1 }, 2); S.curve(b, 16, -2.5, 3, 'ease', { rail: 1 }, 2); },
-    down(b) { S.curve(b, 22, -4.5, 4, 'ease', { rail: 1 }, 2); },
-    // a smooth vertical curve made of n short pieces. shape: ease (gentle-steep-gentle), in (gets steeper: a kicker ramp), out
-    curve(b, len, dy, n, shape, o, coins) {
-      const ws = []; for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; ws.push(shape === 'in' ? u * u + 0.15 : shape === 'out' ? (1 - u) * (1 - u) + 0.15 : Math.sin(Math.PI * u) + 0.15); }
-      const sum = ws.reduce((a, v) => a + v, 0);
-      for (let i = 0; i < n; i++) { b.p(len / n, Object.assign({ dy: dy * ws[i] / sum }, o || {})); if (coins) b.c(coins, 0, 0.2, 0.8); }
-    },
-    // roll down into a dip, up a ramp, and fly off the end over a gap. The ramp clears the gap by itself; JUMP at the lip goes higher for the top coins.
-    valleyJump(b, depth, gap, drop) {
-      depth = depth || 5; gap = gap || 4.5; drop = drop == null ? 1.5 : drop;
-      b.p(8).c(2);
-      S.curve(b, 26, -depth, 5, 'ease', { rail: 1 }, 2);
-      S.curve(b, 13, depth * 0.72, 4, 'in', { rail: 2, kicker: true }, 1);
-      b.g(gap * (b.d === 0 ? 0.8 : 1), { dy: -drop, raw: true }).c(5, 0, 0.1, 0.9, 0, 1.1).c(3, 0, 0.3, 0.7, 0, 4.4);
-      b.p(46).c(6, 0, 0.35, 0.75);
-    },
-    rollers(b, n) { for (let i = 0; i < (n || 3); i++) { S.curve(b, 9, 1.5, 2, 'ease', { rail: 1 }); b.c(2, 0, .6, .9); S.curve(b, 9, -1.5, 2, 'ease', { rail: 1 }); b.c(1, 0, .5, .5); } b.p(8).c(2); },
-    bigDrop(b, h) { S.curve(b, 40, -(h || 8), 6, 'ease', { rail: 1 }, 2); b.p(14).c(4); },
-    climb(b, h) { S.curve(b, 30, h || 4, 5, 'ease', {}, 2); b.p(8).c(2); },
+    steps(b, n) { b.p(8).c(2); for (let i = 0; i < (n || 3); i++) { b.p(18, { dy: 2.6 }).c(4); b.g(2.5).c(3); } b.p(14).c(3); },
     boostJump(b, gap, drop) {
-      b.p(14).boost(.3).c(5, 0, .4, 1); b.p(12, { dy: 3.2, rail: 2 });
-      b.g(gap || 6, { dy: -(drop || 2.5) }).c(5, 0, 0, 1, 0, 2.6); b.p(34).c(6, 0, .45, .9);
+      b.p(14).boost(.3).c(5, 0, .4, 1); b.p(12, { dy: 4, rail: 2 });
+      b.g(gap || 6, { dy: -(drop || 3) }).c(5, 0, 0, 1, 0, 2.6); b.p(40).c(6, 0, .45, .9);
     },
     padJump(b, gap) { b.p(12).jpad(.8).c(3, 0, .1, .6); b.g(gap || 7).c(6, 0, 0, 1, 0, 4.8); b.p(18).c(4, 0, .45, .9); },
     movers(b, n) { b.p(6); for (let i = 0; i < (n || 2); i++) { b.g(2.5); b.p(12, { move: [2.3, 1.2, i * 3.1], rail: 1 }); } b.g(2.5); b.p(12).c(4); },
-    narrow(b) { b.p(16, { dx: 4, w: 4.2 }).c(6); b.p(16, { dx: -4, w: 4.2 }).c(6); },
+    narrow(b) { S.sweep(b, 30, 100, -3, 5, { w: 4.2, rail: 1 }, 2); S.sweep(b, 30, -100, -3, 5, { w: 4.2, rail: 1 }, 2); b.p(6).c(2); },
     field(b, type) { b.p(26, { w: 7 }).o(type, .25, 0).o(type, .5, -.7).o(type, .5, .7).o(type, .78, 0, { d: 1 }).c(4, -.4, .3, .45, .4).c(4, .4, .58, .72, -.4); },
     strips(b, n) { n = n || 2; b.p(11 * n + 6); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spikes', t, 0, { hw: 5, hd: .5 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
     spin(b, n) { n = n || 1; b.p(16 * n + 6, { w: 7 }); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spinner', t, 0, { spd: i % 2 ? -1.7 : 1.6 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
@@ -110,45 +149,48 @@
       b.g(3).c(3); b.lane(sd, 'run'); b.p(14).c(3, -sd * .4); b.lane(sd, 'out');
     }
   };
-  const TH = (sky, a, b, side) => ({ sky, a, b, side });
+  const TH = (sky, a, b, side, floor) => ({ sky, a, b, side, floor });
   const LEVELS = [
-    { name: 'First Roll', theme: TH(0x8fd3ff, 0x5ecb6b, 0x4fb85d, 0x2f7d3c), seq: [
-      ['hint', 'Slide your finger left and right to steer!'], ['start'], ['curves', 3], ['zig'], ['hint', 'Tap JUMP to hop over the gap!'], ['hops', 2, 2.5],
-      ['power', 'magnet'], ['curves', 2], ['hint', 'Roll downhill to go zoom!'], ['bigDrop', 6], ['rollers', 2], ['hint', 'Zoom down and fly off the ramp!'], ['valleyJump', 4, 4], ['hill'], ['hint', 'Pick a path! Left or right?'], ['fork', 'safe', 'coins'], ['boostJump', 5, 2], ['line'], ['zig'], ['padJump', 6]] },
-    { name: 'Hop Hop', theme: TH(0x7fe0e0, 0xffd166, 0xf4b942, 0xc98a2b), seq: [
-      ['start'], ['slalom', 'block', 3], ['hops', 3], ['power', 'shield'], ['steps', 2], ['narrow'], ['hint', 'Jump sideways onto the bonus track!'], ['sideLane', 1, 'block'],
-      ['valleyJump', 5, 4.5], ['rollers', 3], ['boostJump'], ['fork', 'hops', 'blocks'], ['zig'], ['hops', 2, 3.5], ['curves', 2], ['padJump']] },
-    { name: 'Bumper Park', theme: TH(0xffc6e0, 0xff8fb8, 0xff7aa8, 0xc44f7d), seq: [
-      ['start'], ['field', 'bumper'], ['curves', 3], ['hops', 2], ['power', 'magnet'], ['fork', 'boost', 'bumpers'], ['slalom', 'bumper', 3], ['hint', 'The side road skips the jumps!'], ['bypass', -1],
-      ['boostJump'], ['bigDrop', 7], ['valleyJump', 5, 5], ['climb', 3], ['field', 'bumper'], ['hill'], ['sideLane', -1, 'bumper', 'shield'], ['zig'], ['padJump', 7.5]] },
-    { name: 'Spiky Path', theme: TH(0xffb37a, 0xb58cff, 0xa279f5, 0x6b4fb0), seq: [
-      ['hint', 'Red spikes pop your marble. Steer around or jump!'], ['slalom', 'spikes', 3], ['power', 'shield'], ['hint', 'Jump over the spike strip!'], ['strips', 2], ['narrow'], ['hops', 3],
-      ['fork', 'spikes', 'safe'], ['boostJump', 6, 3], ['slalom', 'spikes', 4], ['sideLane', 1, 'spikes'], ['rollers', 3], ['valleyJump', 5, 5], ['steps', 3], ['bigDrop', 6], ['strips', 3], ['curves', 2], ['padJump', 8]] },
-    { name: 'Sky Bridges', theme: TH(0xa9c9ff, 0xffffff, 0xcfdcf5, 0x9fb3d9), seq: [
-      ['start'], ['slalom', 'slider', 2], ['hint', 'This bridge slides. Ride it across!'], ['movers', 1], ['power', 'magnet'], ['narrow'], ['fork', 'high', 'coins'], ['movers', 2],
-      ['boostJump', 6.5, 3], ['bypass', 1], ['slalom', 'slider', 3], ['climb', 4], ['valleyJump', 6, 5.5, 2], ['rollers', 3], ['sideLane', -1, 'block', 'shield'], ['movers', 2], ['zig'], ['padJump', 8]] },
-    { name: 'Spinner City', theme: TH(0x2b2f6b, 0x4dd6d0, 0x3fc2bc, 0x1f7f7b), seq: [
-      ['start'], ['hint', 'Jump over the spinning bar!'], ['spin', 1], ['curves', 2], ['smash'], ['hops', 3], ['fork', 'high', 'blocks'], ['spin', 2], ['narrow'],
-      ['boostJump', 6.5, 3], ['power', 'shield'], ['slalom', 'slider', 3], ['sideLane', 1, 'bumper'], ['spin', 2], ['movers', 1], ['bigDrop', 8], ['valleyJump', 6, 5.5], ['steps', 2], ['rollers', 3], ['padJump', 8.5]] },
-    { name: 'Saw Valley', theme: TH(0x47223a, 0xff9d4d, 0xf58a36, 0x9c4a12), seq: [
-      ['hint', 'Watch out for the rolling saws!'], ['slalom', 'saw', 2], ['down'], ['power', 'shield'], ['hops', 3], ['fork', 'saws', 'safe'], ['down'], ['boostJump', 7, 3.5],
-      ['valleyJump', 6, 6, 2], ['smash'], ['rollers', 4], ['movers', 2], ['bypass', -1], ['slalom', 'saw', 3], ['down'], ['strips', 2], ['sideLane', 1, 'saw'], ['curves', 2], ['padJump', 8.5]] },
-    { name: 'Candy Canyon', theme: TH(0xbff0d4, 0xff6fa5, 0xffffff, 0xb93c6e), seq: [
-      ['start'], ['field', 'bumper'], ['steps', 3], ['fork', 'hops', 'boost'], ['slalom', 'spikes', 3], ['power', 'magnet'], ['curves', 3, 4.6], ['boostJump', 7, 3],
-      ['spin', 1], ['bypass', 1], ['bigDrop', 8], ['valleyJump', 6, 6], ['rollers', 3], ['climb', 4], ['slalom', 'slider', 3], ['sideLane', -1, 'spikes', 'shield'], ['movers', 2], ['fork', 'bumpers', 'high'], ['strips', 2], ['padJump', 8.5]] },
-    { name: 'Frosty Peaks', theme: TH(0xd8f1ff, 0x8fd8ff, 0xffffff, 0x4d8fc4), seq: [
-      ['start'], ['hill'], ['slalom', 'block', 4], ['hops', 4], ['power', 'shield'], ['fork', 'saws', 'hops'], ['narrow'], ['steps', 3], ['bigDrop', 10], ['valleyJump', 7, 6.5, 2], ['rollers', 4], ['climb', 5], ['boostJump', 7.5, 3.5],
-      ['spin', 2], ['sideLane', 1, 'saw'], ['movers', 3], ['strips', 3], ['bypass', -1], ['smash'], ['curves', 3, 4.6], ['padJump', 9]] },
-    { name: 'Jungle Jump', theme: TH(0x9be8a0, 0xc98a4b, 0xb87a3d, 0x6e4520), seq: [
-      ['start'], ['hops', 4, 3.5], ['slalom', 'saw', 3], ['fork', 'high', 'spikes'], ['steps', 4], ['power', 'magnet'], ['field', 'bumper'], ['movers', 3], ['boostJump', 7.5, 3],
-      ['sideLane', -1, 'spikes', 'giant'], ['smash'], ['narrow'], ['strips', 3], ['bypass', 1], ['spin', 2], ['valleyJump', 6, 6], ['rollers', 4], ['bigDrop', 9], ['valleyJump', 7, 7, 2], ['fork', 'hops', 'saws'], ['slalom', 'slider', 4], ['padJump', 9]] },
-    { name: 'Lava Leap', theme: TH(0x3a1420, 0xff6a3d, 0xffb03d, 0x8f2a12), seq: [
-      ['start'], ['slalom', 'spikes', 4], ['hops', 4, 3.5], ['power', 'shield'], ['spin', 2], ['fork', 'saws', 'bumpers'], ['movers', 3], ['steps', 3], ['boostJump', 8, 3.5],
-      ['strips', 3], ['sideLane', 1, 'saw', 'giant'], ['narrow'], ['slalom', 'saw', 4], ['bigDrop', 10], ['valleyJump', 7, 7, 2], ['rollers', 4], ['climb', 5], ['bypass', -1], ['field', 'bumper'], ['fork', 'hops', 'high'], ['spin', 2], ['curves', 3, 4.6], ['padJump', 9.5]] },
-    { name: 'Grand Finale', theme: TH(0x14122e, 0xffe14d, 0xf7d234, 0xa8860f), seq: [
-      ['start'], ['slalom', 'block', 4], ['hops', 4, 3.5], ['spin', 2], ['fork', 'spikes', 'hops'], ['power', 'magnet'], ['movers', 3], ['boostJump', 8, 3.5], ['smash'],
-      ['sideLane', -1, 'saw', 'shield'], ['strips', 3], ['steps', 4], ['slalom', 'saw', 4], ['fork', 'high', 'saws'], ['bigDrop', 10], ['valleyJump', 7, 7, 2], ['rollers', 4], ['climb', 5], ['valleyJump', 7, 7.5, 2.5], ['bypass', 1], ['field', 'bumper'], ['narrow'],
-      ['slalom', 'slider', 4], ['movers', 2], ['boostJump', 8, 3], ['sideLane', 1, 'spikes', 'giant'], ['spin', 2], ['fork', 'boost', 'bumpers'], ['padJump', 10]] }
+    { name: 'First Roll', theme: TH(0x8fd3ff, 0x5ecb6b, 0x4fb85d, 0x2f7d3c, 0xf4e3c3), seq: [
+      ['hint', 'Slide your finger left and right to steer!'], ['start'], ['curves', 2], ['hint', 'Down we go!'], ['bigDrop', 10], ['hint', 'Tap JUMP to hop over the gap!'], ['hops', 2, 2.5],
+      ['power', 'magnet'], ['hill', 6], ['hint', 'Into the funnel!'], ['funnel'], ['hint', 'Pick a path! Left or right?'], ['fork', 'safe', 'coins'], ['hint', 'The conveyor carries you up!'], ['lift', 10],
+      ['bigDrop', 14, 90], ['hint', 'Zoom down and fly off the ramp!'], ['valleyJump', 8, 4.5], ['curves', 2], ['padJump', 6]] },
+    { name: 'Hop Hop', theme: TH(0x7fe0e0, 0xffd166, 0xf4b942, 0xc98a2b, 0xd7f0e8), seq: [
+      ['start'], ['slalom', 'block', 3, 40], ['curves', 2], ['hops', 3], ['power', 'shield'], ['steps', 2], ['bigDrop', 12, -70], ['hint', 'Jump sideways onto the bonus track!'], ['sideLane', 1, 'block'],
+      ['funnel'], ['lift', 12], ['valleyJump', 9, 5], ['fork', 'hops', 'blocks'], ['rollers', 3], ['bend', 140, -8], ['hops', 2, 3.5], ['padJump']] },
+    { name: 'Bumper Park', theme: TH(0xffc6e0, 0xff8fb8, 0xff7aa8, 0xc44f7d, 0xfff0d6), seq: [
+      ['start'], ['field', 'bumper'], ['curves', 3], ['hint', 'Round and round!'], ['spiral', 1.5, 11], ['hops', 2], ['power', 'magnet'], ['fork', 'boost', 'bumpers'], ['slalom', 'bumper', 3, -40],
+      ['hint', 'The side road skips the jumps!'], ['bypass', -1], ['lift', 12], ['bigDrop', 16, 90], ['valleyJump', 9, 5.5], ['field', 'bumper'], ['funnel'], ['sideLane', -1, 'bumper', 'shield'], ['hill', 7], ['padJump', 7.5]] },
+    { name: 'Spiky Path', theme: TH(0xffb37a, 0xb58cff, 0xa279f5, 0x6b4fb0, 0xf3e2ff), seq: [
+      ['hint', 'Red spikes pop your marble. Steer around or jump!'], ['slalom', 'spikes', 3], ['power', 'shield'], ['hint', 'Jump over the spike strip!'], ['strips', 2], ['hairpins', 2, 5], ['hops', 3],
+      ['fork', 'spikes', 'safe'], ['funnel'], ['lift', 14], ['valleyJump', 10, 6], ['slalom', 'spikes', 4, 45], ['sideLane', 1, 'spikes'], ['steps', 3], ['rollers', 3], ['spiral', 2, 14], ['strips', 3], ['curves', 2], ['padJump', 8]] },
+    { name: 'Sky Bridges', theme: TH(0xa9c9ff, 0xffffff, 0xcfdcf5, 0x9fb3d9, 0xdde8ff), seq: [
+      ['start'], ['slalom', 'slider', 2], ['hint', 'This bridge slides. Ride it across!'], ['movers', 1], ['power', 'magnet'], ['narrow'], ['fork', 'high', 'coins'], ['chute', 12], ['movers', 2],
+      ['lift', 14], ['bigDrop', 18, -120], ['valleyJump', 10, 6.5, 2.5], ['bypass', 1], ['slalom', 'slider', 3], ['funnel'], ['sideLane', -1, 'block', 'shield'], ['movers', 2], ['hairpins', 2, 5], ['padJump', 8]] },
+    { name: 'Spinner City', theme: TH(0x2b2f6b, 0x4dd6d0, 0x3fc2bc, 0x1f7f7b, 0x3a3f7a), seq: [
+      ['start'], ['hint', 'Jump over the spinning bar!'], ['spin', 1], ['curves', 2], ['smash'], ['hops', 3], ['spiral', 2, 14], ['fork', 'high', 'blocks'], ['spin', 2], ['narrow'],
+      ['lift', 14], ['valleyJump', 11, 6.5], ['power', 'shield'], ['slalom', 'slider', 3], ['funnel'], ['sideLane', 1, 'bumper'], ['spin', 2], ['movers', 1], ['rollers', 4], ['steps', 2], ['padJump', 8.5]] },
+    { name: 'Saw Valley', theme: TH(0x47223a, 0xff9d4d, 0xf58a36, 0x9c4a12, 0x5a2e40), seq: [
+      ['hint', 'Watch out for the rolling saws!'], ['slalom', 'saw', 2], ['bigDrop', 14, 90], ['power', 'shield'], ['hops', 3], ['fork', 'saws', 'safe'], ['hairpins', 3, 5], ['valleyJump', 11, 7, 2.5],
+      ['smash'], ['movers', 2], ['lift', 16], ['chute', 14], ['bypass', -1], ['slalom', 'saw', 3, -40], ['funnel'], ['strips', 2], ['sideLane', 1, 'saw'], ['curves', 2], ['padJump', 8.5]] },
+    { name: 'Candy Canyon', theme: TH(0xbff0d4, 0xff6fa5, 0xffffff, 0xb93c6e, 0xffe3ef), seq: [
+      ['start'], ['field', 'bumper'], ['steps', 3], ['funnel'], ['fork', 'hops', 'boost'], ['slalom', 'spikes', 3, 40], ['power', 'magnet'], ['curves', 3, 4.6], ['spiral', 2, 14], ['valleyJump', 11, 7],
+      ['spin', 1], ['bypass', 1], ['lift', 16], ['bigDrop', 20, -90], ['slalom', 'slider', 3], ['sideLane', -1, 'spikes', 'shield'], ['movers', 2], ['fork', 'bumpers', 'high'], ['rollers', 4], ['strips', 2], ['padJump', 8.5]] },
+    { name: 'Frosty Peaks', theme: TH(0xd8f1ff, 0x8fd8ff, 0xffffff, 0x4d8fc4, 0xf2f9ff), seq: [
+      ['start'], ['hill', 8], ['slalom', 'block', 4], ['hops', 4], ['power', 'shield'], ['fork', 'saws', 'hops'], ['narrow'], ['hairpins', 3, 6], ['steps', 3], ['funnel'], ['lift', 18], ['bigDrop', 22, 120],
+      ['valleyJump', 12, 7.5, 2.5], ['spin', 2], ['sideLane', 1, 'saw'], ['movers', 3], ['strips', 3], ['bypass', -1], ['smash'], ['spiral', 2.5, 17], ['curves', 3, 4.6], ['padJump', 9]] },
+    { name: 'Jungle Jump', theme: TH(0x9be8a0, 0xc98a4b, 0xb87a3d, 0x6e4520, 0xcfe8b8), seq: [
+      ['start'], ['hops', 4, 3.5], ['slalom', 'saw', 3, 45], ['fork', 'high', 'spikes'], ['steps', 4], ['power', 'magnet'], ['field', 'bumper'], ['movers', 3], ['valleyJump', 11, 7], ['funnel'],
+      ['sideLane', -1, 'spikes', 'giant'], ['smash'], ['lift', 18], ['chute', 16], ['narrow'], ['strips', 3], ['bypass', 1], ['spin', 2], ['rollers', 4], ['valleyJump', 12, 8, 2.5], ['fork', 'hops', 'saws'],
+      ['slalom', 'slider', 4], ['hairpins', 2, 6], ['padJump', 9]] },
+    { name: 'Lava Leap', theme: TH(0x3a1420, 0xff6a3d, 0xffb03d, 0x8f2a12, 0x4a1c22), seq: [
+      ['start'], ['slalom', 'spikes', 4, -40], ['hops', 4, 3.5], ['power', 'shield'], ['spin', 2], ['fork', 'saws', 'bumpers'], ['movers', 3], ['steps', 3], ['spiral', 2, 14], ['valleyJump', 12, 8, 2.5],
+      ['strips', 3], ['sideLane', 1, 'saw', 'giant'], ['funnel'], ['narrow'], ['lift', 18], ['bigDrop', 22, -90], ['slalom', 'saw', 4], ['bypass', -1], ['field', 'bumper'], ['fork', 'hops', 'high'], ['spin', 2],
+      ['rollers', 4], ['curves', 3, 4.6], ['padJump', 9.5]] },
+    { name: 'Grand Finale', theme: TH(0x14122e, 0xffe14d, 0xf7d234, 0xa8860f, 0x2a2650), seq: [
+      ['start'], ['slalom', 'block', 4, 40], ['hops', 4, 3.5], ['spin', 2], ['fork', 'spikes', 'hops'], ['power', 'magnet'], ['movers', 3], ['funnel'], ['valleyJump', 12, 8, 2.5], ['smash'],
+      ['sideLane', -1, 'saw', 'shield'], ['strips', 3], ['steps', 4], ['hairpins', 3, 6], ['slalom', 'saw', 4], ['fork', 'high', 'saws'], ['lift', 20], ['bigDrop', 24, 180], ['bypass', 1], ['field', 'bumper'],
+      ['narrow'], ['spiral', 2.5, 17], ['slalom', 'slider', 4, -45], ['movers', 2], ['funnel'], ['valleyJump', 12, 8.5, 3], ['sideLane', 1, 'spikes', 'giant'], ['spin', 2], ['fork', 'boost', 'bumpers'], ['padJump', 10]] }
   ];
 
   function build(idx, d) {
@@ -162,16 +204,24 @@
       p(len, o) {
         o = o || {};
         cur = { kind: 'p', s0: s, s1: s + len, len, cx0: cx, cx1: cx + (o.dx || 0), y0: y, y1: y + (o.dy || 0), w: (o.w || 6) * D.width, rail: d <= (o.rail || 0), move: null, sides: [] };
-        cur.railL = cur.railR = cur.rail; cur.kicker = !!o.kicker;
+        cur.railL = cur.railR = cur.rail; cur.kicker = !!o.kicker; cur.lift = !!o.lift; cur.tube = !!o.tube; cur.spiral = o.spiral || null; cur.tag = o.tag || null;
+        cur.turn = (o.turn || 0) * Math.PI / 180;
         if (o.move) cur.move = { amp: o.move[0] * (d === 0 ? 0.5 : 1), spd: o.move[1] * D.spd, ph: o.move[2] || 0 };
         L.pieces.push(cur); b.main = cur; s += len; cx = cur.cx1; y = cur.y1;
-        if (wantCk && !o.move && !o.dy) { wantCk = false; lastCk = cur.s0; L.checks.push({ s: cur.s0 + 1.5, x: cur.cx0, y: cur.y0, w: cur.w, hit: false }); }
+        if (wantCk && !o.move && !o.dy && !o.turn) { wantCk = false; lastCk = cur.s0; L.checks.push({ s: cur.s0 + 1.5, x: cur.cx0, y: cur.y0, w: cur.w, hit: false }); }
         return b;
       },
       g(len, o) {
         o = o || {}; if (!o.raw) len *= D.gap * (len < 5 ? 1.6 : 1.3);
         cur = { kind: 'gap', s0: s, s1: s + len, len, cx0: cx, cx1: cx, y0: y, y1: y + (o.dy || 0), w: b.main ? b.main.w : 6, rail: false, move: null, sides: [] };
         L.pieces.push(cur); b.main = cur; s += len; y = cur.y1; return b;
+      },
+      funnel() {
+        const R0 = 5.6, depth = 3.6, drop = 9;
+        cur = { kind: 'funnel', s0: s, s1: s + R0, len: R0, cx0: cx, cx1: cx, y0: y, y1: y - drop, w: 6, rail: false, move: null, sides: [], R0, depth, sc: s + R0, cx, turn: 0 };
+        L.pieces.push(cur); b.main = cur; s += R0; y -= drop;
+        for (let i = 0; i < 12; i++) { const q = funnelPos(cur, 0.1 + 0.62 * i / 11); L.items.push({ type: 'coin', s: q.s, x: q.x, y: q.y + 0.2 }); }
+        return b;
       },
       fork(len) {
         cur = { kind: 'gap', void: true, s0: s, s1: s + len, len, cx0: cx, cx1: cx, y0: y, y1: y, w: 11 * D.width, rail: false, move: null, sides: [] };
@@ -219,8 +269,9 @@
     };
     for (const sec of def.seq) { if (s - lastCk >= 45) wantCk = true; S[sec[0]].apply(null, [b].concat(sec.slice(1))); }
     b.end();
+    let th = 0;
     L.pieces.forEach((p, i) => {
-      p.i = i;
+      p.i = i; p.turn = p.turn || 0; p.th0 = th; th += p.turn;
       if (p.kind === 'gap' && !p.void) { const a = L.pieces[i - 1], n = L.pieces[i + 1]; p.w = Math.min(a.w, n.w); p.cx1 = n.cx0; }
     });
     L.coinTotal = L.items.filter(i => i.type === 'coin').length;
@@ -266,9 +317,35 @@
     return m;
   }
 
+  function collect(st, L, dt, r) {
+    for (const it of L.items) {
+      if (it.got) continue; const ds = it.s - st.s; if (ds > 8 || ds < -8) continue;
+      const dx = it.x - st.x, dy = it.y - st.y, dd = Math.sqrt(dx * dx + dy * dy + ds * ds);
+      if (it.type === 'coin') {
+        if (st.magnetT > 0 && dd < 6.5 && dd > 0.01) { const m = Math.min(dd, 18 * dt) / dd; it.x -= dx * m; it.y -= dy * m; it.s -= ds * m; }
+        if (dd < r + 0.8) { it.got = true; st.coins++; st.ev.push(['coin', it]); }
+      } else if (dd < r + 0.9) {
+        it.got = true;
+        if (it.type === 'magnet') st.magnetT = 10;
+        if (it.type === 'shield') st.shield = true;
+        if (it.type === 'giant') { if (st.giantT <= 0) st.y += 0.5; st.giantT = 7; }
+        st.ev.push(['power', it]);
+      }
+    }
+  }
+
+  function stepFunnel(st, L, dt) {
+    const F = st.fun, p = F.p, T = 2.6; F.t += dt;
+    const u = Math.min(1, F.t / T), q = funnelPos(p, u);
+    st.s = q.s; st.x = q.x; st.y = q.y; st.vy = 0; st.vs = L.D.speed * 0.9;
+    collect(st, L, dt, R);
+    if (u >= 1) { st.fun = null; st.s = p.sc + 0.3; st.x = p.cx; st.y = p.y1 + R + 0.02; st.vy = -2; st.vx = 0; st.ev.push(['funnelOut']); }
+  }
+
   function step(st, L, inp, dt) {
     const D = L.D; st.t += dt; const t = st.t;
     if (st.dead) { st.deadT -= dt; if (st.deadT <= 0) { place(st, L); st.vs = L.D.speed * 0.6; st.invulnT = 2; st.tries++; st.ev.push(['respawn']); } return; }
+    if (st.fun) { stepFunnel(st, L, dt); return; }
     const r = st.giantT > 0 ? 1 : R;
     if (st.boostT > 0) st.boostT -= dt;
     if (st.magnetT > 0) st.magnetT -= dt;
@@ -278,11 +355,12 @@
 
     // Speed follows the hill: faster rolling downhill, a little slower uphill (never below 80% of normal), momentum carries.
     const vBase = D.speed * (st.boostT > 0 ? 1.8 : 1), gs = st.grounded && st.gp ? slopeOf(st.gp) : 0;
-    let target = st.done ? 0 : vBase * clamp(1 - gs * 2.4, 0.8, 1.75), up, down;
+    let target = st.done ? 0 : vBase * clamp(1 - gs * 2.4, 0.8, 1.9), up, down;
     if (st.done) { up = 0; down = 10; }
     else if (!st.grounded) { target = Math.max(target, vBase); up = 8; down = 0; }
+    else if (st.gp && st.gp.lift) { target = Math.max(D.speed, Math.min(st.vs, vBase * 1.2)); up = 14; down = 6; }
     else if (gs < -0.02) { up = Math.max(6, -gs * 32); down = 0.4; }
-    else if (st.gp.kicker) { up = 14; down = 0.5; }
+    else if (st.gp && st.gp.kicker) { up = 14; down = 0.5; }
     else if (gs > 0.02) { up = 14; down = 1 + gs * 4; }
     else { up = 14; down = 2.5; }
     st.vs += clamp(target - st.vs, -down * dt, up * dt);
@@ -291,11 +369,13 @@
     if (inp.jump) st.jumpBuf = 0.15; else if (st.jumpBuf > 0) st.jumpBuf -= dt;
     let jumped = false;
     if (st.jumpBuf > 0 && st.coyote > 0 && !st.done) {
-      jumped = true; st.vy = JUMP + Math.max(0, st.vy); st.grounded = false; st.coyote = 0; st.jumpBuf = 0; st.ev.push(['jump']);
+      jumped = true; st.vy = Math.min(24, JUMP + Math.max(0, st.vy)); st.grounded = false; st.coyote = 0; st.jumpBuf = 0; st.ev.push(['jump']);
     }
     if (st.grounded && st.gp && st.gp.move) st.x += moveOff(st.gp, t) - moveOff(st.gp, t - dt);
     st.s += st.vs * dt; st.x += st.vx * dt; st.vy -= G * dt; st.y += st.vy * dt;
     if (st.s < 0.6) { st.s = 0.6; st.vs = Math.max(0, st.vs); }
+    const pf = pieceAt(L, st.s);
+    if (pf.kind === 'funnel' && !st.done) { st.fun = { p: pf, t: 0 }; st.vx = 0; st.grounded = false; st.gp = null; st.ev.push(['funnel']); stepFunnel(st, L, 0); return; }
 
     let foot = st.y - r;
     const g = ground(L, st.x, st.s, t, foot), was = st.grounded;
@@ -378,21 +458,7 @@
       }
     }
 
-    // items
-    for (const it of L.items) {
-      if (it.got) continue; const ds = it.s - st.s; if (ds > 8 || ds < -8) continue;
-      const dx = it.x - st.x, dy = it.y - st.y, dd = Math.sqrt(dx * dx + dy * dy + ds * ds);
-      if (it.type === 'coin') {
-        if (st.magnetT > 0 && dd < 6.5 && dd > 0.01) { const m = Math.min(dd, 18 * dt) / dd; it.x -= dx * m; it.y -= dy * m; it.s -= ds * m; }
-        if (dd < r + 0.8) { it.got = true; st.coins++; st.ev.push(['coin', it]); }
-      } else if (dd < r + 0.9) {
-        it.got = true;
-        if (it.type === 'magnet') st.magnetT = 10;
-        if (it.type === 'shield') st.shield = true;
-        if (it.type === 'giant') { if (st.giantT <= 0) st.y += 0.5; st.giantT = 7; }
-        st.ev.push(['power', it]);
-      }
-    }
+    collect(st, L, dt, r);
     // pads
     if (st.grounded) for (const pd of L.pads) {
       if (t - pd.last < 1) continue;
@@ -405,6 +471,6 @@
     if (!st.done && st.s >= L.finishS) { st.done = true; st.ev.push(['finish']); }
   }
 
-  const api = { R, DIFFS, LEVELS, build, newState, step, ground, intervals, slopeOf, pieceAt, cxAt, cxBase, yAt, moveOff, obX };
+  const api = { R, DIFFS, LEVELS, funnelPos, build, newState, step, ground, intervals, slopeOf, pieceAt, cxAt, cxBase, yAt, moveOff, obX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MarbleCore = api;
 })(typeof self !== 'undefined' ? self : this);
