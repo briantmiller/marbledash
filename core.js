@@ -52,7 +52,7 @@
     start(b) { b.p(16).c(5, 0, .4, .95); },
     hint(b, txt) { b.p(9).hint(txt, 0).c(2); },
     line(b, len) { len = len || 14; b.p(len).c(Math.round(len / 3)); },
-    curves(b, n, w) { for (let i = 0; i < (n || 3); i++) b.p(16, { dx: (i % 2 ? -1 : 1) * 4, w }).c(6); },
+    curves(b, n, w) { for (let i = 0; i < (n || 3); i++) b.p(16, { dx: (i % 2 ? -1 : 1) * 4, dy: i % 2 ? 0.8 : -1.6, w }).c(6); },
     zig(b) { b.p(20).c(4, -.7, .1, .45, .7).c(4, .7, .55, .9, -.7); },
     power(b, type) { b.p(10).w(type, .5, 0); },
     slalom(b, type, n) {
@@ -65,8 +65,26 @@
     },
     hops(b, n, len) { b.p(6); for (let i = 0; i < (n || 3); i++) { b.g(len || 3).c(3); b.p(12).c(3); } },
     steps(b, n) { for (let i = 0; i < (n || 3); i++) { b.p(11, { dy: 1.5 }).c(3); b.g(2.5).c(3); } b.p(12).c(3); },
-    hill(b) { b.p(12, { dy: 2.5 }).c(4); b.p(12, { dy: -2.5 }).c(4); },
-    down(b) { b.p(18, { dy: -4 }).c(6); },
+    hill(b) { S.curve(b, 16, 2.5, 3, 'ease', { rail: 1 }, 2); S.curve(b, 16, -2.5, 3, 'ease', { rail: 1 }, 2); },
+    down(b) { S.curve(b, 22, -4.5, 4, 'ease', { rail: 1 }, 2); },
+    // a smooth vertical curve made of n short pieces. shape: ease (gentle-steep-gentle), in (gets steeper: a kicker ramp), out
+    curve(b, len, dy, n, shape, o, coins) {
+      const ws = []; for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; ws.push(shape === 'in' ? u * u + 0.15 : shape === 'out' ? (1 - u) * (1 - u) + 0.15 : Math.sin(Math.PI * u) + 0.15); }
+      const sum = ws.reduce((a, v) => a + v, 0);
+      for (let i = 0; i < n; i++) { b.p(len / n, Object.assign({ dy: dy * ws[i] / sum }, o || {})); if (coins) b.c(coins, 0, 0.2, 0.8); }
+    },
+    // roll down into a dip, up a ramp, and fly off the end over a gap. The ramp clears the gap by itself; JUMP at the lip goes higher for the top coins.
+    valleyJump(b, depth, gap, drop) {
+      depth = depth || 5; gap = gap || 4.5; drop = drop == null ? 1.5 : drop;
+      b.p(8).c(2);
+      S.curve(b, 26, -depth, 5, 'ease', { rail: 1 }, 2);
+      S.curve(b, 13, depth * 0.72, 4, 'in', { rail: 2, kicker: true }, 1);
+      b.g(gap * (b.d === 0 ? 0.8 : 1), { dy: -drop, raw: true }).c(5, 0, 0.1, 0.9, 0, 1.1).c(3, 0, 0.3, 0.7, 0, 4.4);
+      b.p(46).c(6, 0, 0.35, 0.75);
+    },
+    rollers(b, n) { for (let i = 0; i < (n || 3); i++) { S.curve(b, 9, 1.5, 2, 'ease', { rail: 1 }); b.c(2, 0, .6, .9); S.curve(b, 9, -1.5, 2, 'ease', { rail: 1 }); b.c(1, 0, .5, .5); } b.p(8).c(2); },
+    bigDrop(b, h) { S.curve(b, 40, -(h || 8), 6, 'ease', { rail: 1 }, 2); b.p(14).c(4); },
+    climb(b, h) { S.curve(b, 30, h || 4, 5, 'ease', {}, 2); b.p(8).c(2); },
     boostJump(b, gap, drop) {
       b.p(14).boost(.3).c(5, 0, .4, 1); b.p(12, { dy: 3.2, rail: 2 });
       b.g(gap || 6, { dy: -(drop || 2.5) }).c(5, 0, 0, 1, 0, 2.6); b.p(34).c(6, 0, .45, .9);
@@ -96,40 +114,40 @@
   const LEVELS = [
     { name: 'First Roll', theme: TH(0x8fd3ff, 0x5ecb6b, 0x4fb85d, 0x2f7d3c), seq: [
       ['hint', 'Slide your finger left and right to steer!'], ['start'], ['curves', 3], ['zig'], ['hint', 'Tap JUMP to hop over the gap!'], ['hops', 2, 2.5],
-      ['power', 'magnet'], ['curves', 2], ['hill'], ['hint', 'Pick a path! Left or right?'], ['fork', 'safe', 'coins'], ['boostJump', 5, 2], ['line'], ['zig'], ['padJump', 6]] },
+      ['power', 'magnet'], ['curves', 2], ['hint', 'Roll downhill to go zoom!'], ['bigDrop', 6], ['rollers', 2], ['hint', 'Zoom down and fly off the ramp!'], ['valleyJump', 4, 4], ['hill'], ['hint', 'Pick a path! Left or right?'], ['fork', 'safe', 'coins'], ['boostJump', 5, 2], ['line'], ['zig'], ['padJump', 6]] },
     { name: 'Hop Hop', theme: TH(0x7fe0e0, 0xffd166, 0xf4b942, 0xc98a2b), seq: [
       ['start'], ['slalom', 'block', 3], ['hops', 3], ['power', 'shield'], ['steps', 2], ['narrow'], ['hint', 'Jump sideways onto the bonus track!'], ['sideLane', 1, 'block'],
-      ['boostJump'], ['fork', 'hops', 'blocks'], ['zig'], ['hops', 2, 3.5], ['curves', 2], ['padJump']] },
+      ['valleyJump', 5, 4.5], ['rollers', 3], ['boostJump'], ['fork', 'hops', 'blocks'], ['zig'], ['hops', 2, 3.5], ['curves', 2], ['padJump']] },
     { name: 'Bumper Park', theme: TH(0xffc6e0, 0xff8fb8, 0xff7aa8, 0xc44f7d), seq: [
       ['start'], ['field', 'bumper'], ['curves', 3], ['hops', 2], ['power', 'magnet'], ['fork', 'boost', 'bumpers'], ['slalom', 'bumper', 3], ['hint', 'The side road skips the jumps!'], ['bypass', -1],
-      ['boostJump'], ['down'], ['field', 'bumper'], ['hill'], ['sideLane', -1, 'bumper', 'shield'], ['zig'], ['padJump', 7.5]] },
+      ['boostJump'], ['bigDrop', 7], ['valleyJump', 5, 5], ['climb', 3], ['field', 'bumper'], ['hill'], ['sideLane', -1, 'bumper', 'shield'], ['zig'], ['padJump', 7.5]] },
     { name: 'Spiky Path', theme: TH(0xffb37a, 0xb58cff, 0xa279f5, 0x6b4fb0), seq: [
       ['hint', 'Red spikes pop your marble. Steer around or jump!'], ['slalom', 'spikes', 3], ['power', 'shield'], ['hint', 'Jump over the spike strip!'], ['strips', 2], ['narrow'], ['hops', 3],
-      ['fork', 'spikes', 'safe'], ['boostJump', 6, 3], ['slalom', 'spikes', 4], ['sideLane', 1, 'spikes'], ['steps', 3], ['strips', 3], ['curves', 2], ['padJump', 8]] },
+      ['fork', 'spikes', 'safe'], ['boostJump', 6, 3], ['slalom', 'spikes', 4], ['sideLane', 1, 'spikes'], ['rollers', 3], ['valleyJump', 5, 5], ['steps', 3], ['bigDrop', 6], ['strips', 3], ['curves', 2], ['padJump', 8]] },
     { name: 'Sky Bridges', theme: TH(0xa9c9ff, 0xffffff, 0xcfdcf5, 0x9fb3d9), seq: [
       ['start'], ['slalom', 'slider', 2], ['hint', 'This bridge slides. Ride it across!'], ['movers', 1], ['power', 'magnet'], ['narrow'], ['fork', 'high', 'coins'], ['movers', 2],
-      ['boostJump', 6.5, 3], ['bypass', 1], ['slalom', 'slider', 3], ['hill'], ['sideLane', -1, 'block', 'shield'], ['movers', 2], ['zig'], ['padJump', 8]] },
+      ['boostJump', 6.5, 3], ['bypass', 1], ['slalom', 'slider', 3], ['climb', 4], ['valleyJump', 6, 5.5, 2], ['rollers', 3], ['sideLane', -1, 'block', 'shield'], ['movers', 2], ['zig'], ['padJump', 8]] },
     { name: 'Spinner City', theme: TH(0x2b2f6b, 0x4dd6d0, 0x3fc2bc, 0x1f7f7b), seq: [
       ['start'], ['hint', 'Jump over the spinning bar!'], ['spin', 1], ['curves', 2], ['smash'], ['hops', 3], ['fork', 'high', 'blocks'], ['spin', 2], ['narrow'],
-      ['boostJump', 6.5, 3], ['power', 'shield'], ['slalom', 'slider', 3], ['sideLane', 1, 'bumper'], ['spin', 2], ['movers', 1], ['steps', 2], ['padJump', 8.5]] },
+      ['boostJump', 6.5, 3], ['power', 'shield'], ['slalom', 'slider', 3], ['sideLane', 1, 'bumper'], ['spin', 2], ['movers', 1], ['bigDrop', 8], ['valleyJump', 6, 5.5], ['steps', 2], ['rollers', 3], ['padJump', 8.5]] },
     { name: 'Saw Valley', theme: TH(0x47223a, 0xff9d4d, 0xf58a36, 0x9c4a12), seq: [
       ['hint', 'Watch out for the rolling saws!'], ['slalom', 'saw', 2], ['down'], ['power', 'shield'], ['hops', 3], ['fork', 'saws', 'safe'], ['down'], ['boostJump', 7, 3.5],
-      ['smash'], ['movers', 2], ['bypass', -1], ['slalom', 'saw', 3], ['down'], ['strips', 2], ['sideLane', 1, 'saw'], ['curves', 2], ['padJump', 8.5]] },
+      ['valleyJump', 6, 6, 2], ['smash'], ['rollers', 4], ['movers', 2], ['bypass', -1], ['slalom', 'saw', 3], ['down'], ['strips', 2], ['sideLane', 1, 'saw'], ['curves', 2], ['padJump', 8.5]] },
     { name: 'Candy Canyon', theme: TH(0xbff0d4, 0xff6fa5, 0xffffff, 0xb93c6e), seq: [
       ['start'], ['field', 'bumper'], ['steps', 3], ['fork', 'hops', 'boost'], ['slalom', 'spikes', 3], ['power', 'magnet'], ['curves', 3, 4.6], ['boostJump', 7, 3],
-      ['spin', 1], ['bypass', 1], ['down'], ['slalom', 'slider', 3], ['sideLane', -1, 'spikes', 'shield'], ['movers', 2], ['fork', 'bumpers', 'high'], ['strips', 2], ['padJump', 8.5]] },
+      ['spin', 1], ['bypass', 1], ['bigDrop', 8], ['valleyJump', 6, 6], ['rollers', 3], ['climb', 4], ['slalom', 'slider', 3], ['sideLane', -1, 'spikes', 'shield'], ['movers', 2], ['fork', 'bumpers', 'high'], ['strips', 2], ['padJump', 8.5]] },
     { name: 'Frosty Peaks', theme: TH(0xd8f1ff, 0x8fd8ff, 0xffffff, 0x4d8fc4), seq: [
-      ['start'], ['hill'], ['slalom', 'block', 4], ['hops', 4], ['power', 'shield'], ['fork', 'saws', 'hops'], ['narrow'], ['steps', 3], ['down'], ['down'], ['boostJump', 7.5, 3.5],
+      ['start'], ['hill'], ['slalom', 'block', 4], ['hops', 4], ['power', 'shield'], ['fork', 'saws', 'hops'], ['narrow'], ['steps', 3], ['bigDrop', 10], ['valleyJump', 7, 6.5, 2], ['rollers', 4], ['climb', 5], ['boostJump', 7.5, 3.5],
       ['spin', 2], ['sideLane', 1, 'saw'], ['movers', 3], ['strips', 3], ['bypass', -1], ['smash'], ['curves', 3, 4.6], ['padJump', 9]] },
     { name: 'Jungle Jump', theme: TH(0x9be8a0, 0xc98a4b, 0xb87a3d, 0x6e4520), seq: [
       ['start'], ['hops', 4, 3.5], ['slalom', 'saw', 3], ['fork', 'high', 'spikes'], ['steps', 4], ['power', 'magnet'], ['field', 'bumper'], ['movers', 3], ['boostJump', 7.5, 3],
-      ['sideLane', -1, 'spikes', 'giant'], ['smash'], ['narrow'], ['strips', 3], ['bypass', 1], ['spin', 2], ['down'], ['fork', 'hops', 'saws'], ['slalom', 'slider', 4], ['padJump', 9]] },
+      ['sideLane', -1, 'spikes', 'giant'], ['smash'], ['narrow'], ['strips', 3], ['bypass', 1], ['spin', 2], ['valleyJump', 6, 6], ['rollers', 4], ['bigDrop', 9], ['valleyJump', 7, 7, 2], ['fork', 'hops', 'saws'], ['slalom', 'slider', 4], ['padJump', 9]] },
     { name: 'Lava Leap', theme: TH(0x3a1420, 0xff6a3d, 0xffb03d, 0x8f2a12), seq: [
       ['start'], ['slalom', 'spikes', 4], ['hops', 4, 3.5], ['power', 'shield'], ['spin', 2], ['fork', 'saws', 'bumpers'], ['movers', 3], ['steps', 3], ['boostJump', 8, 3.5],
-      ['strips', 3], ['sideLane', 1, 'saw', 'giant'], ['narrow'], ['slalom', 'saw', 4], ['down'], ['bypass', -1], ['field', 'bumper'], ['fork', 'hops', 'high'], ['spin', 2], ['curves', 3, 4.6], ['padJump', 9.5]] },
+      ['strips', 3], ['sideLane', 1, 'saw', 'giant'], ['narrow'], ['slalom', 'saw', 4], ['bigDrop', 10], ['valleyJump', 7, 7, 2], ['rollers', 4], ['climb', 5], ['bypass', -1], ['field', 'bumper'], ['fork', 'hops', 'high'], ['spin', 2], ['curves', 3, 4.6], ['padJump', 9.5]] },
     { name: 'Grand Finale', theme: TH(0x14122e, 0xffe14d, 0xf7d234, 0xa8860f), seq: [
       ['start'], ['slalom', 'block', 4], ['hops', 4, 3.5], ['spin', 2], ['fork', 'spikes', 'hops'], ['power', 'magnet'], ['movers', 3], ['boostJump', 8, 3.5], ['smash'],
-      ['sideLane', -1, 'saw', 'shield'], ['strips', 3], ['steps', 4], ['slalom', 'saw', 4], ['fork', 'high', 'saws'], ['down'], ['bypass', 1], ['field', 'bumper'], ['narrow'],
+      ['sideLane', -1, 'saw', 'shield'], ['strips', 3], ['steps', 4], ['slalom', 'saw', 4], ['fork', 'high', 'saws'], ['bigDrop', 10], ['valleyJump', 7, 7, 2], ['rollers', 4], ['climb', 5], ['valleyJump', 7, 7.5, 2.5], ['bypass', 1], ['field', 'bumper'], ['narrow'],
       ['slalom', 'slider', 4], ['movers', 2], ['boostJump', 8, 3], ['sideLane', 1, 'spikes', 'giant'], ['spin', 2], ['fork', 'boost', 'bumpers'], ['padJump', 10]] }
   ];
 
@@ -144,14 +162,14 @@
       p(len, o) {
         o = o || {};
         cur = { kind: 'p', s0: s, s1: s + len, len, cx0: cx, cx1: cx + (o.dx || 0), y0: y, y1: y + (o.dy || 0), w: (o.w || 6) * D.width, rail: d <= (o.rail || 0), move: null, sides: [] };
-        cur.railL = cur.railR = cur.rail;
+        cur.railL = cur.railR = cur.rail; cur.kicker = !!o.kicker;
         if (o.move) cur.move = { amp: o.move[0] * (d === 0 ? 0.5 : 1), spd: o.move[1] * D.spd, ph: o.move[2] || 0 };
         L.pieces.push(cur); b.main = cur; s += len; cx = cur.cx1; y = cur.y1;
         if (wantCk && !o.move && !o.dy) { wantCk = false; lastCk = cur.s0; L.checks.push({ s: cur.s0 + 1.5, x: cur.cx0, y: cur.y0, w: cur.w, hit: false }); }
         return b;
       },
       g(len, o) {
-        o = o || {}; len *= D.gap * (len < 5 ? 1.6 : 1.3);
+        o = o || {}; if (!o.raw) len *= D.gap * (len < 5 ? 1.6 : 1.3);
         cur = { kind: 'gap', s0: s, s1: s + len, len, cx0: cx, cx1: cx, y0: y, y1: y + (o.dy || 0), w: b.main ? b.main.w : 6, rail: false, move: null, sides: [] };
         L.pieces.push(cur); b.main = cur; s += len; y = cur.y1; return b;
       },
@@ -250,7 +268,7 @@
 
   function step(st, L, inp, dt) {
     const D = L.D; st.t += dt; const t = st.t;
-    if (st.dead) { st.deadT -= dt; if (st.deadT <= 0) { place(st, L); st.invulnT = 2; st.tries++; st.ev.push(['respawn']); } return; }
+    if (st.dead) { st.deadT -= dt; if (st.deadT <= 0) { place(st, L); st.vs = L.D.speed * 0.6; st.invulnT = 2; st.tries++; st.ev.push(['respawn']); } return; }
     const r = st.giantT > 0 ? 1 : R;
     if (st.boostT > 0) st.boostT -= dt;
     if (st.magnetT > 0) st.magnetT -= dt;
@@ -258,13 +276,22 @@
     if (st.invulnT > 0) st.invulnT -= dt;
     if (st.stun > 0) st.stun -= dt;
 
-    const target = st.done ? 0 : D.speed * (st.boostT > 0 ? 1.8 : 1);
-    st.vs += clamp(target - st.vs, -(st.done ? 10 : 6) * dt, 14 * dt);
+    // Speed follows the hill: faster rolling downhill, a little slower uphill (never below 80% of normal), momentum carries.
+    const vBase = D.speed * (st.boostT > 0 ? 1.8 : 1), gs = st.grounded && st.gp ? slopeOf(st.gp) : 0;
+    let target = st.done ? 0 : vBase * clamp(1 - gs * 2.4, 0.8, 1.75), up, down;
+    if (st.done) { up = 0; down = 10; }
+    else if (!st.grounded) { target = Math.max(target, vBase); up = 8; down = 0; }
+    else if (gs < -0.02) { up = Math.max(6, -gs * 32); down = 0.4; }
+    else if (st.gp.kicker) { up = 14; down = 0.5; }
+    else if (gs > 0.02) { up = 14; down = 1 + gs * 4; }
+    else { up = 14; down = 2.5; }
+    st.vs += clamp(target - st.vs, -down * dt, up * dt);
     const k = st.stun > 0 ? 1.5 : (st.grounded ? 12 : 7);
     st.vx += ((st.done ? 0 : inp.steer) * D.lat - st.vx) * Math.min(1, k * dt);
     if (inp.jump) st.jumpBuf = 0.15; else if (st.jumpBuf > 0) st.jumpBuf -= dt;
+    let jumped = false;
     if (st.jumpBuf > 0 && st.coyote > 0 && !st.done) {
-      st.vy = JUMP + Math.max(0, st.vy); st.grounded = false; st.coyote = 0; st.jumpBuf = 0; st.ev.push(['jump']);
+      jumped = true; st.vy = JUMP + Math.max(0, st.vy); st.grounded = false; st.coyote = 0; st.jumpBuf = 0; st.ev.push(['jump']);
     }
     if (st.grounded && st.gp && st.gp.move) st.x += moveOff(st.gp, t) - moveOff(st.gp, t - dt);
     st.s += st.vs * dt; st.x += st.vx * dt; st.vy -= G * dt; st.y += st.vy * dt;
@@ -274,6 +301,9 @@
     const g = ground(L, st.x, st.s, t, foot), was = st.grounded;
     if (g && foot <= g.y + 0.02 && foot >= g.y - 0.7 && st.vy <= g.slope * st.vs + 0.01) {
       if (!was && st.vy < -7) st.ev.push(['land']);
+      st.y = g.y + r; st.vy = g.slope * st.vs; st.grounded = true; st.gp = g.p; st.coyote = 0.12; foot = g.y;
+    } else if (was && !jumped && g && foot - g.y < 0.25 + st.vs * 0.03 && st.vy < 3) {
+      // stay glued to the track over the top of a gentle hill instead of floating off
       st.y = g.y + r; st.vy = g.slope * st.vs; st.grounded = true; st.gp = g.p; st.coyote = 0.12; foot = g.y;
     } else { st.grounded = false; st.gp = null; st.coyote -= dt; }
 

@@ -242,14 +242,14 @@
   document.addEventListener('contextmenu', e => e.preventDefault());
 
   /* ---------- game flow ---------- */
-  let mode = 'home', levelIdx = 0, last = 0, acc = 0, camX = 0, camY = 0, hintT = 0, winT = 0, shake = 0;
+  let lookY = 0, mode = 'home', levelIdx = 0, last = 0, acc = 0, camX = 0, camY = 0, hintT = 0, winT = 0, shake = 0;
   const hudCoins = $('coinN'), barI = $('bar').firstElementChild, hintEl = $('hint'), powersEl = $('powers');
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
 
   function startLevel(i) {
     levelIdx = i; L = C.build(i, save.diff); st = C.newState(L); buildScene();
     $('lvlName').textContent = (i + 1) + '. ' + L.name; hudCoins.textContent = '0'; barI.style.width = '0%'; hintEl.classList.add('off'); powersEl.innerHTML = '';
-    camX = st.x; camY = st.y; acc = 0; touchSteer = 0; steerId = null; inp.jump = false;
+    camX = st.x; camY = st.y; lookY = 0; acc = 0; touchSteer = 0; steerId = null; inp.jump = false;
     show('home', false); show('win', false); show('paused', false); show('hud', true); mode = 'play'; last = performance.now();
   }
   function pause() { if (mode !== 'play') return; mode = 'paused'; show('paused', true); }
@@ -338,10 +338,15 @@
     // camera
     camX += (st.x * 0.85 - camX) * Math.min(1, dt * 6);
     const gy = g ? g.y + 0.5 : st.y; camY += ((st.dead ? camY : Math.min(st.y, gy + 2.5)) - camY) * Math.min(1, dt * 5);
-    const boostK = st.boostT > 0 ? 1 : 0; camera.fov += (((window.innerWidth < window.innerHeight ? 78 : 60) + boostK * 9) - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix();
+    // widen the view as the marble speeds up (downhill, boost) so it feels fast
+    const fast = clamp(st.vs / L.D.speed - 1, 0, 0.9);
+    camera.fov += (((window.innerWidth < window.innerHeight ? 78 : 60) + fast * 14) - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix();
+    // look down into dips and up at ramps
+    const ahead = C.pieceAt(L, st.s + 9), yAhead = C.yAt(ahead, st.s + 9);
+    lookY += ((st.dead ? lookY : clamp(yAhead - camY, -5, 3)) - lookY) * Math.min(1, dt * 3);
     let sx = 0, sy = 0; if (shake > 0) { shake -= dt; sx = (Math.random() - 0.5) * 0.25; sy = (Math.random() - 0.5) * 0.25; }
     camera.position.set(camX + sx, camY + 4.4 + sy, -st.s + 8.4);
-    camera.lookAt(camX, camY + 0.1, -st.s - 7);
+    camera.lookAt(camX, camY + 0.1 + lookY * 0.75, -st.s - 7);
     renderer.render(scene, camera);
 
     // HUD
