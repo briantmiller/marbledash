@@ -112,6 +112,7 @@
     // a row of big bumps
     rollers(b, n, a) { a = a || 3; for (let i = 0; i < (n || 3); i++) { S.curve(b, a * 3.4, a, 3, 'ease', { rail: 1 }); b.c(2, 0, .6, .9); S.curve(b, a * 3.4, -a, 3, 'ease', { rail: 1 }); b.c(1, 0, .5, .5); } b.p(8).c(2); },
     climb(b, h) { S.lift(b, h || 8); },
+    coinField(b) { b.p(30).c(10, -.6).c(10, 0).c(10, .6); },
     zig(b) { b.p(20).c(4, -.7, .1, .45, .7).c(4, .7, .55, .9, -.7); },
     power(b, type) { b.p(10).w(type, .5, 0); },
     slalom(b, type, n, deg) {
@@ -135,7 +136,7 @@
     strips(b, n) { n = n || 2; b.p((12 * n + 6) * b.k); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spikes', t, 0, { hw: 5, hd: .5 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
     spin(b, n) { n = n || 1; b.p((14 * n + 6) * b.k, { w: 7 }); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spinner', t, 0, { spd: i % 2 ? -1.7 : 1.6 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
     smash(b) { b.p(34, { w: 8 }).w('giant', .08, 0).o('block', .3, -.8).o('block', .3, .8).o('block', .58, 0).o('block', .86, -.8).o('block', .86, .8).c(8, 0, .22, .95); },
-    fork(b, l, r, len) { b.p(10, { w: 13 }).c(3, -.55, .3, .9).c(3, .55, .3, .9); b.fork((len || 40) * Math.max(1, b.k * 0.85)); B[l](b, -1); B[r](b, 1); b.p(12, { w: 13 }).c(3); },
+    fork(b, l, r, len) { b.p(10, { w: 13 }).c(3, -.55, .3, .9).c(3, .55, .3, .9); b.fork((len || 40) * Math.max(1, b.k * 0.85)); B[l](b, -1); B[r](b, 1); const fp = b.main; fp.forkTypes = [l, r]; b.p(12, { w: 13 }).c(3); },
     // a bonus track beside the main one: jump across to get in, it curves back by itself
     sideLane(b, sd, type, pw) {
       b.p(14).c(3); b.lane(sd, 'run', { t0: .3 }).c(4);
@@ -191,9 +192,13 @@
       ['start'], ['slalom', 'block', 4, 40], ['hops', 4, 3.5], ['spin', 2], ['fork', 'spikes', 'hops'], ['power', 'magnet'], ['movers', 3], ['funnel'], ['valleyJump', 12, 8, 2.5], ['smash'],
       ['sideLane', -1, 'saw', 'shield'], ['strips', 3], ['steps', 4], ['hairpins', 3, 6], ['slalom', 'saw', 4], ['fork', 'high', 'saws'], ['lift', 20], ['bigDrop', 24, 180], ['bypass', 1], ['field', 'bumper'],
       ['narrow'], ['spiral', 2.5, 17], ['slalom', 'slider', 4, -45], ['movers', 2], ['funnel'], ['valleyJump', 12, 8.5, 3], ['sideLane', 1, 'spikes', 'giant'], ['spin', 2], ['fork', 'boost', 'bumpers'], ['padJump', 10]] }
+    ,
+    { name: 'Coin Cave', bonus: true, theme: TH(0x1b1440, 0xffd84d, 0xffc61a, 0x9c7a00, 0x2c2260), seq: [
+      ['hint', 'Bonus level! Grab all the coins!'], ['start'], ['coinField'], ['bigDrop', 12], ['curves', 2], ['funnel'], ['coinField'], ['spiral', 2, 20], ['rollers', 3],
+      ['lift', 12], ['coinField'], ['valleyJump', 9, 5], ['hairpins', 2, 5], ['coinField'], ['funnel'], ['bigDrop', 16, 90], ['coinField'], ['curves', 2], ['padJump', 6]] }
   ];
 
-  function build(idx, d) {
+  function build(idx, d, mods, noGems) {
     const def = LEVELS[idx], D = DIFFS[d];
     const L = { idx, d, D, name: def.name, theme: def.theme, pieces: [], sides: [], obs: [], items: [], pads: [], checks: [], hints: [], coinTotal: 0, finishS: 0 };
     let s = 0, cx = 0, y = 0, cur = null, wantCk = false, lastCk = 0;
@@ -274,13 +279,56 @@
       p.i = i; p.turn = p.turn || 0; p.th0 = th; th += p.turn;
       if (p.kind === 'gap' && !p.void) { const a = L.pieces[i - 1], n = L.pieces[i + 1]; p.w = Math.min(a.w, n.w); p.cx1 = n.cx0; }
     });
+    L.start = { s: 1.5, hit: true }; L.bonus = !!def.bonus;
+    // Lucky marble: some coins become power-ups
+    if (mods && mods.lucky) { let n = 0; for (const it of L.items) if (it.type === 'coin' && ++n % 36 === 0) it.type = ['magnet', 'shield', 'giant'][(n / 36) % 3]; }
     L.coinTotal = L.items.filter(i => i.type === 'coin').length;
-    L.start = { s: 1.5, hit: true };
+    if (!noGems && !def.bonus) placeGems(L, idx, d);
     return L;
   }
 
-  function newState(L) {
-    const st = { t: 0, s: 0, x: 0, y: 0, vs: 0, vx: 0, vy: 0, grounded: false, gp: null, coyote: 0, jumpBuf: 0, boostT: 0, magnetT: 0, giantT: 0, shield: false, invulnT: 0, stun: 0, dead: false, deadT: 0, done: false, coins: 0, tries: 0, check: L.start, ev: [] };
+  /* ---------------- Gems: three per level, each in a hard-to-reach place ---------------- */
+  const HARD = { blocks: 1, spikes: 1, saws: 1, bumpers: 1, high: 1, hops: 1 };
+  function onSide(q, back, h) { const ss = q.s1 - back; return { s: ss, x: cxBase(q, ss), y: yAt(q, ss) + (h || 1.3) }; }
+  function placeGems(L, idx, d) {
+    const spots = [];
+    // 1. high in the sky over the first valley ramp: only reached by tapping JUMP right at the lip
+    const sky = skyGemSpot(idx, d); if (sky) spots.push(sky);
+    // 2. at the far end of the bonus side track (or the coins branch of a fork)
+    const sl = L.sides.filter(q => q.par.sec === 'sideLane' && !q.par.void);
+    const forks = L.pieces.filter(p => p.void && p.forkTypes);
+    if (sl.length >= 2) spots.push(onSide(sl[1], sl[1].len * 0.12));
+    else { const f = forks.find(p => p.forkTypes.includes('coins')); if (f) { const sd = f.forkTypes[1] === 'coins' ? 1 : -1; spots.push(onSide(branchEnd(f, sd), 2.5)); } }
+    // 3. at the end of the harder branch of a fork (or mid-air over a hop)
+    const hf = forks.find(p => HARD[p.forkTypes[0]] || HARD[p.forkTypes[1]]);
+    if (hf) { const sd = HARD[hf.forkTypes[1]] ? 1 : -1; spots.push(onSide(branchEnd(hf, sd), 2.5)); }
+    else { const g = L.pieces.find(p => p.sec === 'hops' && p.kind === 'gap'); if (g) { const ss = (g.s0 + g.s1) / 2; spots.push({ s: ss, x: g.cx0, y: g.y0 + R + 1.6 }); } }
+    spots.forEach((p, k) => L.items.push({ type: 'gem', k, s: p.s, x: p.x, y: p.y }));
+    L.gemSpots = spots.length;
+  }
+  function branchEnd(f, sd) { let best = null; for (const q of f.sides) if (Math.sign(q.off0) === sd && (!best || q.s1 > best.s1)) best = q; return best; }
+  function skyGemSpot(idx, d) {
+    const Ls = build(idx, d, null, true), lead = Ls.pieces.find(p => p.tag === 'valley'); if (!lead) return null;
+    const st = newState(Ls); st.check = { s: lead.s0 + 0.5, hit: true }; place(st, Ls); st.vs = Ls.D.speed;
+    // place it where a jump has carried the marble at least 3.4 units above where just rolling off would be
+    let jt = null, wait = 0.42;
+    for (let n = 0; n < 120 * 15; n++) {
+      const jump = jt === null && st.grounded && st.gp && st.gp.kicker && !ground(Ls, st.x, st.s + 0.4, st.t, st.y - R);
+      const vyRoll = jump ? slopeOf(st.gp) * st.vs : 0;
+      step(st, Ls, { steer: 0, jump }, 1 / 120);
+      if (jt === null && st.ev.some(e => e[0] === 'jump')) { jt = st.t; wait = Math.max(0.42, 3.4 / Math.max(1, st.vy - vyRoll)); }
+      st.ev.length = 0;
+      if (st.dead) return null;
+      if (jt !== null && st.t - jt >= wait) return { s: st.s, x: st.x, y: st.y };
+    }
+    return null;
+  }
+
+  const BASE_MODS = { jump: JUMP, magnetR: 6.5, magnetT: 10, giantT: 7, startShield: 0, coinMul: 1, driftMul: 1, goldR: 0, rocket: false, ghost: false };
+  function newState(L, mods) {
+    const m = Object.assign({}, BASE_MODS, mods || {});
+    const st = { t: 0, s: 0, x: 0, y: 0, vs: 0, vx: 0, vy: 0, grounded: false, gp: null, coyote: 0, jumpBuf: 0, boostT: 0, rocketT: 0, magnetT: 0, giantT: 0, shield: m.startShield > 0, ghost: m.ghost, phaseT: 0,
+      invulnT: 0, stun: 0, dead: false, deadT: 0, done: false, coins: 0, earn: 0, streak: 0, mult: 1, lastCoin: -9, gems: [], tries: 0, check: L.start, ev: [], m };
     place(st, L); return st;
   }
   function place(st, L) {
@@ -322,13 +370,22 @@
       if (it.got) continue; const ds = it.s - st.s; if (ds > 8 || ds < -8) continue;
       const dx = it.x - st.x, dy = it.y - st.y, dd = Math.sqrt(dx * dx + dy * dy + ds * ds);
       if (it.type === 'coin') {
-        if (st.magnetT > 0 && dd < 6.5 && dd > 0.01) { const m = Math.min(dd, 18 * dt) / dd; it.x -= dx * m; it.y -= dy * m; it.s -= ds * m; }
-        if (dd < r + 0.8) { it.got = true; st.coins++; st.ev.push(['coin', it]); }
+        const magR = st.magnetT > 0 ? st.m.magnetR : st.m.goldR;
+        if (magR && dd < magR && dd > 0.01) { const m = Math.min(dd, (12 + magR) * dt) / dd; it.x -= dx * m; it.y -= dy * m; it.s -= ds * m; }
+        if (dd < r + 0.8) {
+          it.got = true; st.coins++;
+          // coin streak: keep grabbing coins without a break for x2, then x3
+          st.streak = st.t - st.lastCoin < 0.9 ? st.streak + 1 : 1; st.lastCoin = st.t;
+          const mult = st.streak >= 25 ? 3 : st.streak >= 10 ? 2 : 1; if (mult > st.mult) st.ev.push(['streak', mult]); st.mult = mult;
+          st.earn += st.m.coinMul * mult; st.ev.push(['coin', it]);
+        }
+      } else if (it.type === 'gem') {
+        if (dd < r + 1.6) { it.got = true; st.gems.push(it.k); st.ev.push(['gem', it]); }
       } else if (dd < r + 0.9) {
         it.got = true;
-        if (it.type === 'magnet') st.magnetT = 10;
+        if (it.type === 'magnet') st.magnetT = st.m.magnetT;
         if (it.type === 'shield') st.shield = true;
-        if (it.type === 'giant') { if (st.giantT <= 0) st.y += 0.5; st.giantT = 7; }
+        if (it.type === 'giant') { if (st.giantT <= 0) st.y += 0.5; st.giantT = st.m.giantT; }
         st.ev.push(['power', it]);
       }
     }
@@ -352,17 +409,22 @@
 
   function step(st, L, inp, dt) {
     const D = L.D; st.t += dt; const t = st.t;
-    if (st.dead) { st.deadT -= dt; if (st.deadT <= 0) { place(st, L); st.vs = L.D.speed * 0.6; st.invulnT = 2; st.tries++; st.ev.push(['respawn']); } return; }
+    if (st.dead) { st.deadT -= dt; if (st.deadT <= 0) { place(st, L); st.vs = L.D.speed * 0.6; st.invulnT = 2; st.tries++; if (st.m.startShield >= 2) st.shield = true; st.ghost = st.m.ghost; st.ev.push(['respawn']); } return; }
     if (st.fun) { stepFunnel(st, L, dt); return; }
     const r = st.giantT > 0 ? 1 : R;
     if (st.boostT > 0) st.boostT -= dt;
+    if (st.rocketT > 0) st.rocketT -= dt;
+    if (st.phaseT > 0) st.phaseT -= dt;
+    if (st.mult > 1 && st.t - st.lastCoin > 0.9) st.mult = 1;
     if (st.magnetT > 0) st.magnetT -= dt;
+    // Rocket marble: a free boost on every big downhill
+    if (st.m.rocket && st.grounded && st.gp && slopeOf(st.gp) < -0.12 && st.gp.sec !== 'valleyJump') { if (st.rocketT <= 0) st.ev.push(['rocket']); st.rocketT = 0.5; }
     if (st.giantT > 0) { st.giantT -= dt; if (st.giantT <= 0) st.ev.push(['shrink']); }
     if (st.invulnT > 0) st.invulnT -= dt;
     if (st.stun > 0) st.stun -= dt;
 
     // Speed follows the hill: faster rolling downhill, a little slower uphill (never below 80% of normal), momentum carries.
-    const vBase = D.speed * (st.boostT > 0 ? 1.8 : 1), gs = st.grounded && st.gp ? slopeOf(st.gp) : 0;
+    const vBase = D.speed * (st.boostT > 0 ? 1.8 : st.rocketT > 0 ? 1.3 : 1), gs = st.grounded && st.gp ? slopeOf(st.gp) : 0;
     let target = st.done ? 0 : vBase * clamp(1 - gs * 2.4, 0.8, 1.7), up, down;
     if (st.done) { up = 0; down = 10; }
     else if (!st.grounded) { target = Math.max(target, vBase); up = 8; down = 0; }
@@ -373,12 +435,12 @@
     else { up = 14; down = 2.5; }
     st.vs += clamp(target - st.vs, -down * dt, up * dt);
     const k = st.stun > 0 ? 1.5 : (st.grounded ? 12 : 7);
-    st.drift = st.done ? 0 : drift(L, st);
+    st.drift = st.done ? 0 : drift(L, st) * st.m.driftMul;
     st.vx += ((st.done ? 0 : inp.steer) * D.lat + st.drift - st.vx) * Math.min(1, k * dt);
     if (inp.jump) st.jumpBuf = 0.15; else if (st.jumpBuf > 0) st.jumpBuf -= dt;
     let jumped = false;
     if (st.jumpBuf > 0 && st.coyote > 0 && !st.done) {
-      jumped = true; st.vy = Math.min(24, JUMP + Math.max(0, st.vy)); st.grounded = false; st.coyote = 0; st.jumpBuf = 0; st.ev.push(['jump']);
+      jumped = true; st.vy = Math.min(24, st.m.jump + Math.max(0, st.vy)); st.grounded = false; st.coyote = 0; st.jumpBuf = 0; st.ev.push(['jump']);
     }
     if (st.grounded && st.gp && st.gp.move) st.x += moveOff(st.gp, t) - moveOff(st.gp, t - dt);
     st.s += st.vs * dt; st.x += st.vx * dt; st.vy -= G * dt; st.y += st.vy * dt;
@@ -429,13 +491,14 @@
 
     // obstacles
     for (const o of L.obs) {
-      if (o.dead) continue; const ds0 = o.s - st.s; if (ds0 > 6 || ds0 < -6) continue;
+      if (o.dead || st.phaseT > 0) continue; const ds0 = o.s - st.s; if (ds0 > 6 || ds0 < -6) continue;
       const ox = obX(o, t); let lethal = false;
       if (o.type === 'block' || o.type === 'slider') {
         if (foot >= o.y + o.h - 0.4) continue;
         let dx = st.x - clamp(st.x, ox - o.hw, ox + o.hw), ds = st.s - clamp(st.s, o.s - o.hd, o.s + o.hd);
         const d2 = dx * dx + ds * ds; if (d2 >= r * r) continue;
         if (st.giantT > 0) { o.dead = true; st.ev.push(['smash', o]); continue; }
+        if (st.ghost) { st.ghost = false; st.phaseT = 1.2; st.ev.push(['ghost']); continue; }
         if (d2 < 1e-6) { st.s = o.s - o.hd - r; st.vs = -2; }
         else { const dd = Math.sqrt(d2), nx = dx / dd, ns = ds / dd, pen = r - dd; st.x += nx * pen; st.s += ns * pen;
           if (ns < -0.5) { if (st.vs > 2) st.ev.push(['bonk']); st.vs = Math.min(st.vs, -2.5); }
@@ -444,6 +507,7 @@
         if (foot >= o.y + 1.1) continue;
         const dx = st.x - ox, ds = st.s - o.s, dd = Math.hypot(dx, ds); if (dd >= r + o.r) continue;
         if (st.giantT > 0) { o.dead = true; st.ev.push(['smash', o]); continue; }
+        if (st.ghost) { st.ghost = false; st.phaseT = 1.2; st.ev.push(['ghost']); continue; }
         const nx = dd > 1e-3 ? dx / dd : 0, ns = dd > 1e-3 ? ds / dd : -1;
         st.x = ox + nx * (r + o.r); st.s = o.s + ns * (r + o.r); st.vx = nx * 9; st.vs = ns * 8; st.vy = Math.max(st.vy, 3); st.stun = 0.3; o.pulse = 1; st.ev.push(['bump']);
       } else if (o.type === 'spinner') {
@@ -452,6 +516,7 @@
         const px = st.x - o.x, ps = st.s - o.s, tt = clamp(px * ux + ps * us, -o.len, o.len);
         const dx = px - ux * tt, ds = ps - us * tt, dd = Math.hypot(dx, ds); if (dd >= r + 0.22) continue;
         if (st.giantT > 0) { o.dead = true; st.ev.push(['smash', o]); continue; }
+        if (st.ghost) { st.ghost = false; st.phaseT = 1.2; st.ev.push(['ghost']); continue; }
         const nx = dd > 1e-3 ? dx / dd : -us, ns = dd > 1e-3 ? ds / dd : ux, pen = r + 0.22 - dd;
         st.x += nx * pen; st.s += ns * pen; st.vx = nx * 8; st.vs = ns * 7; st.vy = Math.max(st.vy, 3); st.stun = 0.35; st.ev.push(['bump']);
       } else if (o.type === 'spikes') {
@@ -462,6 +527,7 @@
       if (lethal) {
         if (st.giantT > 0) { o.dead = true; st.ev.push(['smash', o]); }
         else if (st.invulnT > 0) { /* safe */ }
+        else if (st.ghost) { st.ghost = false; st.phaseT = 1.2; st.ev.push(['ghost']); }
         else if (st.shield) { st.shield = false; st.invulnT = 1.5; st.ev.push(['shieldbreak']); }
         else { die(st, 'hit'); return; }
       }
@@ -480,6 +546,6 @@
     if (!st.done && st.s >= L.finishS) { st.done = true; st.ev.push(['finish']); }
   }
 
-  const api = { R, DIFFS, LEVELS, funnelPos, drift, build, newState, step, ground, intervals, slopeOf, pieceAt, cxAt, cxBase, yAt, moveOff, obX };
+  const api = { R, BASE_MODS, DIFFS, LEVELS, funnelPos, drift, build, newState, step, ground, intervals, slopeOf, pieceAt, cxAt, cxBase, yAt, moveOff, obX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MarbleCore = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -7,18 +7,47 @@
 
   /* ---------- save ---------- */
   const KEY = 'marble-dash-v1';
-  let save = { stars: {}, unlocked: 1, bank: 0, skin: 0, diff: 0, mute: false };
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) save = Object.assign(save, s); } catch (e) {}
+  let save = { stars: {}, unlocked: 1, bank: 0, diff: 0, mute: false, gems: {}, up: {}, owned: ['classic'], marble: 'classic', trails: ['none'], trail: 'none' };
+  try { const sv = JSON.parse(localStorage.getItem(KEY)); if (sv) save = Object.assign(save, sv); } catch (e) {}
+  save.up = Object.assign({ magnet: 0, power: 0, shield: 0, jump: 0, double: 0 }, save.up || {});
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 
-  const SKINS = [
-    { need: 0, bands: ['#ff4d4d', '#ffffff'], css: 'repeating-linear-gradient(90deg,#ff4d4d 0 10px,#fff 10px 20px)' },
-    { need: 40, bands: ['#2f8bff', '#bfe3ff'], css: 'repeating-linear-gradient(90deg,#2f8bff 0 10px,#bfe3ff 10px 20px)' },
-    { need: 120, bands: ['#ffd23f', '#22252e'], css: 'repeating-linear-gradient(90deg,#ffd23f 0 10px,#22252e 10px 20px)' },
-    { need: 250, bands: ['#2fbf5b', '#ff6f91'], css: 'repeating-linear-gradient(90deg,#2fbf5b 0 10px,#ff6f91 10px 20px)' },
-    { need: 450, bands: ['#7a4dff', '#ffd6ff'], css: 'repeating-linear-gradient(90deg,#7a4dff 0 10px,#ffd6ff 10px 20px)' },
-    { need: 700, bands: ['#ff4d4d', '#ffa23f', '#ffe14d', '#3ddc6a', '#3aa0ff', '#a45dff'], css: 'linear-gradient(90deg,#ff4d4d,#ffa23f,#ffe14d,#3ddc6a,#3aa0ff,#a45dff)' }
+  const UPGRADES = [
+    { id: 'magnet', icon: '\u{1F9F2}', name: 'Super Magnet', desc: ['Magnet pulls coins from further away'], prices: [80, 220, 480] },
+    { id: 'power', icon: '⏱️', name: 'Longer Powers', desc: ['Magnet and giant marble last longer'], prices: [100, 260, 520] },
+    { id: 'shield', icon: '\u{1F6E1}️', name: 'Start Shield', desc: ['Start every level with a shield', 'Get a new shield after every fall'], prices: [150, 420] },
+    { id: 'jump', icon: '\u{1F998}', name: 'Higher Jump', desc: ['Jump higher'], prices: [120, 360] },
+    { id: 'double', icon: '\u{1F4B0}', name: 'Double Coins', desc: ['Every coin is worth 2'], prices: [650] }
   ];
+  const RAINBOW = ['#ff4d4d', '#ffa23f', '#ffe14d', '#3ddc6a', '#3aa0ff', '#a45dff'];
+  const MARBLES = [
+    { id: 'classic', name: 'Classic', price: 0, power: 'A great all-round marble', bands: ['#ff4d4d', '#ffffff'] },
+    { id: 'steel', name: 'Steel', price: 150, power: 'Heavy: turns push it half as much', bands: ['#8d96a8', '#e3e7ef'], metal: true },
+    { id: 'bouncy', name: 'Bouncy', price: 250, power: 'Jumps higher', bands: ['#ff6fb5', '#ffe14d'], dots: true },
+    { id: 'gold', name: 'Gold', price: 400, power: 'Pulls in nearby coins', bands: ['#ffbf00', '#fff0a0'], metal: true },
+    { id: 'lucky', name: 'Lucky', price: 600, power: 'Finds extra power-ups', bands: ['#2fbf5b', '#d6ffd9'], dots: true },
+    { id: 'rocket', name: 'Rocket', gems: 8, power: 'Zooms on every big downhill', bands: ['#ff5a1f', '#ffd23f', '#ff2d2d'] },
+    { id: 'ghost', name: 'Ghost', gems: 15, power: 'Floats through the first thing it hits', bands: ['#f1eeff', '#c4b8ff'], ghost: true },
+    { id: 'rainbow', name: 'Rainbow', gems: 24, power: 'Every coin is worth 3', bands: RAINBOW }
+  ];
+  const TRAILS = [
+    { id: 'none', icon: '\u{1F6AB}', name: 'No trail', price: 0 },
+    { id: 'rainbow', icon: '\u{1F308}', name: 'Rainbow trail', price: 120 },
+    { id: 'sparkle', icon: '✨', name: 'Sparkle trail', price: 200 },
+    { id: 'bubbles', icon: '\u{1FAE7}', name: 'Bubble trail', price: 300 }
+  ];
+  const CAVE_GEMS = 5, NORMAL = C.LEVELS.filter(l => !l.bonus).length, CAVE = C.LEVELS.findIndex(l => l.bonus);
+  const gemCount = () => Object.values(save.gems).reduce((a, m) => a + ((m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1)), 0);
+  const marbleOf = () => MARBLES.find(m => m.id === save.marble) || MARBLES[0];
+  const ownedMarble = m => m.gems ? gemCount() >= m.gems : save.owned.includes(m.id);
+  function mods() {
+    const u = save.up, mk = save.marble;
+    let jump = 12.5 + u.jump; if (mk === 'bouncy') jump *= 1.15;
+    return { jump: Math.min(15, jump), magnetR: 6.5 + 2 * u.magnet, magnetT: 10 * (1 + 0.25 * u.power), giantT: 7 * (1 + 0.25 * u.power), startShield: u.shield,
+      coinMul: (u.double ? 2 : 1) * (mk === 'rainbow' ? 3 : 1), driftMul: mk === 'steel' ? 0.5 : 1, goldR: mk === 'gold' ? 3.2 : 0, lucky: mk === 'lucky', rocket: mk === 'rocket', ghost: mk === 'ghost' };
+  }
+  const marbleCss = m => 'radial-gradient(circle at 32% 28%,rgba(255,255,255,.75),rgba(255,255,255,0) 38%),' +
+    (m.bands.length > 2 ? 'linear-gradient(90deg,' + m.bands.join(',') + ')' : 'repeating-linear-gradient(90deg,' + m.bands[0] + ' 0 9px,' + m.bands[1] + ' 9px 18px)');
 
   /* ---------- sound ---------- */
   let ac = null;
@@ -48,6 +77,12 @@
     smash() { tone(180, 0.2, 'square', 0.1, 50); },
     scrape() { tone(90, 0.18, 'sawtooth', 0.05, 60); },
     funnel() { tone(220, 2.5, 'triangle', 0.07, 880); tone(330, 2.5, 'sine', 0.04, 1320); },
+    gem() { [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.25, 'triangle', 0.13, 0, i * 0.06)); tone(523, 0.6, 'sine', 0.08, 1047); },
+    streak(m) { [660, 880, 1100].slice(0, m).forEach((f, i) => tone(f * (m === 3 ? 1.25 : 1), 0.16, 'square', 0.07, 0, i * 0.07)); },
+    buy() { tone(1319, 0.08, 'square', 0.08); tone(1760, 0.25, 'triangle', 0.12, 0, 0.07); },
+    chest() { tone(180, 0.15, 'square', 0.08, 360); [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, 0.18, 'triangle', 0.13, 0, 0.15 + i * 0.07)); },
+    ghost() { tone(700, 0.5, 'sine', 0.1, 220); },
+    rocket() { tone(150, 0.35, 'sawtooth', 0.05, 500); },
     finish() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.16, 0, i * 0.13)); }
   };
 
@@ -81,6 +116,9 @@
   function emoji(ch) {
     return emojiTex[ch] || (emojiTex[ch] = canvasTex(128, 128, (g) => { g.font = '92px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 70); }));
   }
+  const GEMCOL = [0x35d4ff, 0xff4fd8, 0x4dff8a], GEMCSS = ['#35d4ff', '#ff4fd8', '#4dff8a'];
+  const gemGeo = new T.OctahedronGeometry(0.6);
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
   const POWER = { magnet: { ch: '\u{1F9F2}', col: 0xff5d5d }, shield: { ch: '\u{1F6E1}️', col: 0x4db5ff }, giant: { ch: '\u{1F344}', col: 0x5fe07a } };
 
   /* ---------- level scene ---------- */
@@ -199,7 +237,7 @@
     g.fillStyle = '#' + new T.Color(TOY[i % TOY.length]).getHexString(); g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 10; g.strokeRect(8, 8, 112, 112);
     g.fillStyle = '#fff'; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 70);
   }) }));
-  const SHARED = new Set([checkerTex, boostTex, conveyorTex, candyTex]);
+  const SHARED = new Set([checkerTex, boostTex, conveyorTex, candyTex, glowTex]);
   letterMats.forEach(m => SHARED.add(m.map));
   const keepMats = new Set([ribbonMat, tubeMat].concat(ringMats, letterMats));
 
@@ -214,12 +252,19 @@
   }
 
   function makeBallTex() {
-    const sk = SKINS[save.skin] || SKINS[0];
+    const mk = marbleOf();
     return canvasTex(256, 128, (g, w, h) => {
-      const n = sk.bands.length === 2 ? 8 : 12;
-      for (let i = 0; i < n; i++) { g.fillStyle = sk.bands[i % sk.bands.length]; g.fillRect(i * w / n, 0, w / n + 1, h); }
-      g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(64, 64, 16, 0, 7); g.fill(); g.beginPath(); g.arc(192, 64, 16, 0, 7); g.fill();
+      const n = mk.bands.length === 2 ? 8 : mk.bands.length * 2;
+      for (let i = 0; i < n; i++) { g.fillStyle = mk.bands[i % mk.bands.length]; g.fillRect(i * w / n, 0, w / n + 1, h); }
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      if (mk.dots) for (let i = 0; i < 14; i++) { g.beginPath(); g.arc((i * 47) % 256, 20 + (i * 37) % 90, 7, 0, 7); g.fill(); }
+      else { g.beginPath(); g.arc(64, 64, 16, 0, 7); g.fill(); g.beginPath(); g.arc(192, 64, 16, 0, 7); g.fill(); }
     });
+  }
+  function ballMaterial() {
+    const mk = marbleOf();
+    if (mk.metal) return new T.MeshPhongMaterial({ map: ballTex, shininess: 90, specular: 0x999999 });
+    return new T.MeshLambertMaterial({ map: ballTex, transparent: !!mk.ghost, opacity: mk.ghost ? 0.62 : 1 });
   }
 
   const spinners = [], scrollers = [];
@@ -389,6 +434,13 @@
     for (const it of L.items) {
       const g = new T.Group();
       if (it.type === 'coin') { const m = new T.Mesh(coinGeo, coinMat); m.rotation.x = Math.PI / 2; g.add(m); }
+      else if (it.type === 'gem') {
+        const had = (save.gems[L.idx] >> it.k) & 1, c = GEMCOL[it.k];
+        const gm = new T.Mesh(gemGeo, new T.MeshPhongMaterial({ color: c, emissive: c, emissiveIntensity: 0.45, shininess: 120, specular: 0xffffff, flatShading: true, transparent: !!had, opacity: had ? 0.4 : 1 }));
+        gm.scale.set(1, 1.35, 1); g.add(gm);
+        const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: had ? 0.25 : 0.7, depthWrite: false })); glow.scale.set(3.2, 3.2, 1); g.add(glow);
+        it.spinner = gm;
+      }
       else {
         const P = POWER[it.type];
         g.add(new T.Mesh(new T.SphereGeometry(0.62, 18, 12), new T.MeshLambertMaterial({ color: P.col, transparent: true, opacity: 0.55 })));
@@ -418,15 +470,17 @@
     gate(L.finishX, L.finishY, L.finishS, L.finishW, new T.MeshBasicMaterial({ map: checkerTex }));
     const fs = new T.Group(), strp = new T.Mesh(new T.PlaneGeometry(L.finishW, 2), new T.MeshBasicMaterial({ map: checkerTex })); strp.rotation.x = -Math.PI / 2; strp.position.y = 0.04; fs.add(strp); put(fs, L.finishS, L.finishX, L.finishY); world.add(fs);
     // ball
-    ballTex = makeBallTex();
-    ball = new T.Mesh(new T.SphereGeometry(0.5, 28, 18), new T.MeshLambertMaterial({ map: ballTex })); world.add(ball);
+    if (ballTex) ballTex.dispose(); ballTex = makeBallTex();
+    ball = new T.Mesh(new T.SphereGeometry(0.5, 28, 18), ballMaterial()); ball.userData.op = ball.material.opacity; world.add(ball);
+    trail.length = 0; const tg = new T.SphereGeometry(0.22, 8, 6), og = new T.OctahedronGeometry(0.2);
+    for (let i = 0; i < 80; i++) { const m = new T.Mesh(save.trail === 'sparkle' ? og : tg, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false })); m.visible = false; world.add(m); trail.push({ m, life: 0, max: 1, v: new T.Vector3() }); }
     shieldMesh = new T.Mesh(new T.SphereGeometry(0.72, 18, 12), new T.MeshLambertMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.4 })); shieldMesh.visible = false; world.add(shieldMesh);
     shadow = new T.Mesh(new T.CircleGeometry(0.5, 20), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })); world.add(shadow);
     // particles
     parts.length = 0; const pgeo = new T.BoxGeometry(0.2, 0.2, 0.2);
     for (let i = 0; i < 70; i++) { const m = new T.Mesh(pgeo, new T.MeshBasicMaterial({ color: 0xffffff })); m.visible = false; world.add(m); parts.push({ m, life: 0, v: new T.Vector3() }); }
   }
-  const parts = []; let partI = 0;
+  const parts = [], trail = []; let partI = 0, trailI = 0, trailT = 0;
   function burst(s, x, y, n, colors, speed) {
     const at = W(s, x, y, _v2);
     for (let i = 0; i < n; i++) {
@@ -462,35 +516,64 @@
 
   /* ---------- game flow ---------- */
   let lookY = 0, mode = 'home', levelIdx = 0, last = 0, acc = 0, camX = 0, camY = 0, hintT = 0, winT = 0, shake = 0;
+  const multEl = $('mult'), gemHud = $('gemHud'); let multShown = false, gemsAtStart = 0;
   const hudCoins = $('coinN'), barI = $('bar').firstElementChild, hintEl = $('hint'), powersEl = $('powers');
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
 
+  function renderGemHud() {
+    if (!L || L.bonus) { gemHud.classList.add('hidden'); return; }
+    gemHud.classList.remove('hidden'); const m = save.gems[L.idx] || 0, run = st ? st.gems : [];
+    gemHud.innerHTML = [0, 1, 2].map(k => '<i class="gm' + (run.includes(k) ? ' new' : (m >> k) & 1 ? ' had' : '') + '" style="--c:' + GEMCSS[k] + '"></i>').join('');
+  }
   function startLevel(i) {
-    levelIdx = i; L = C.build(i, save.diff); st = C.newState(L); buildScene();
-    $('lvlName').textContent = (i + 1) + '. ' + L.name; hudCoins.textContent = '0'; barI.style.width = '0%'; hintEl.classList.add('off'); powersEl.innerHTML = '';
+    levelIdx = i; const md = mods(); L = C.build(i, save.diff, md); st = C.newState(L, md); buildScene(); gemsAtStart = gemCount(); renderGemHud();
+    multShown = false; multEl.classList.add('off');
+    $('lvlName').textContent = L.bonus ? '\u2B50 ' + L.name : (i + 1) + '. ' + L.name; hudCoins.textContent = '0'; barI.style.width = '0%'; hintEl.classList.add('off'); powersEl.innerHTML = '';
     camX = st.x; camY = st.y; lookY = 0; camSnap = true; acc = 0; touchSteer = 0; steerId = null; inp.jump = false;
     show('home', false); show('win', false); show('paused', false); show('hud', true); mode = 'play'; last = performance.now();
   }
   function pause() { if (mode !== 'play') return; mode = 'paused'; show('paused', true); }
   function resume() { show('paused', false); mode = 'play'; last = performance.now(); }
-  function goHome() { mode = 'home'; show('hud', false); show('win', false); show('paused', false); renderHome(); show('home', true); }
+  function goHome() { mode = 'home'; show('hud', false); show('win', false); show('paused', false); show('shop', false); renderHome(); show('home', true); }
 
+  let chestBonus = 0;
   function finish() {
-    const frac = st.coins / Math.max(1, L.coinTotal), stars = frac >= 0.85 ? 3 : frac >= 0.5 ? 2 : 1, k = save.diff + '_' + levelIdx;
-    save.stars[k] = Math.max(save.stars[k] || 0, stars); save.unlocked = Math.max(save.unlocked, Math.min(C.LEVELS.length, levelIdx + 2)); save.bank += st.coins; persist();
+    const frac = st.coins / Math.max(1, L.coinTotal), stars = frac >= 0.85 ? 3 : frac >= 0.5 ? 2 : 1, key = save.diff + '_' + levelIdx, first = !save.stars[key];
+    save.stars[key] = Math.max(save.stars[key] || 0, stars);
+    if (!L.bonus) save.unlocked = Math.max(save.unlocked, Math.min(NORMAL, levelIdx + 2));
+    chestBonus = (20 + 20 * stars + (first ? 50 : 0)) * (save.up.double ? 2 : 1);
+    save.bank += st.earn + chestBonus; persist();
     $('stars').innerHTML = [0, 1, 2].map(i => i < stars ? '<b>★</b>' : '★').join('');
-    $('winCoins').textContent = st.coins + ' / ' + L.coinTotal;
-    const lastLevel = levelIdx === C.LEVELS.length - 1;
-    $('winTitle').textContent = lastLevel ? 'You finished them all!' : ['Nice rolling!', 'Great job!', 'Perfect run!'][stars - 1];
-    $('next').classList.toggle('hidden', lastLevel);
+    $('winCoins').textContent = '+' + st.earn;
+    const wg = $('winGems');
+    if (L.bonus) wg.innerHTML = ''; else { const m = save.gems[levelIdx] || 0; wg.innerHTML = [0, 1, 2].map(k => '<i class="gm' + (st.gems.includes(k) ? ' new' : (m >> k) & 1 ? ' had' : '') + '" style="--c:' + GEMCSS[k] + '"></i>').join(''); }
+    // things that just unlocked
+    const now = gemCount(), notes = [];
+    if (gemsAtStart < CAVE_GEMS && now >= CAVE_GEMS) notes.push('⭐ Coin Cave bonus level unlocked!');
+    for (const mk of MARBLES) if (mk.gems && gemsAtStart < mk.gems && now >= mk.gems) notes.push('\u{1F48E} ' + mk.name + ' marble unlocked!');
+    if (!notes.length) { const can = UPGRADES.find(u => save.up[u.id] < u.prices.length && save.bank >= u.prices[save.up[u.id]]) || MARBLES.find(m => !m.gems && !save.owned.includes(m.id) && save.bank >= m.price); if (can) notes.push('\u{1F6CD}️ You can buy something new in the Shop!'); }
+    $('unlocks').innerHTML = notes.map(n => '<div>' + n + '</div>').join('');
+    const ch = $('chest'); ch.classList.remove('open'); ch.innerHTML = '\u{1F381}<small>Tap to open!</small>';
+    const lastLevel = levelIdx === NORMAL - 1;
+    $('winTitle').textContent = L.bonus ? 'Coin Cave cleared!' : lastLevel ? 'You finished them all!' : ['Nice rolling!', 'Great job!', 'Perfect run!'][stars - 1];
+    $('next').classList.toggle('hidden', lastLevel || L.bonus);
     show('hud', false); show('win', true); mode = 'win';
   }
+  $('chest').onclick = () => {
+    const ch = $('chest'); if (ch.classList.contains('open')) return; audioOn(); sfx.chest(); ch.classList.add('open');
+    ch.innerHTML = '<span class="cc">\u{1FA99}</span><b>+0</b><small>bonus coins!</small>'; const b = ch.querySelector('b'), t0 = performance.now();
+    (function tick() { const u = Math.min(1, (performance.now() - t0) / 900); b.textContent = '+' + Math.round(chestBonus * u); if (u < 1) requestAnimationFrame(tick); })();
+  };
 
   function handleEvents() {
     for (const e of st.ev) {
       const k = e[0];
-      if (k === 'coin') { sfx.coin(); hudCoins.textContent = st.coins; burst(e[1].s, e[1].x, e[1].y, 4, [0xffe14d, 0xffffff], 4); }
+      if (k === 'coin') { sfx.coin(); hudCoins.textContent = st.earn; burst(e[1].s, e[1].x, e[1].y, 4, [0xffe14d, 0xffffff], 4); }
       else if (k === 'jump') sfx.jump();
+      else if (k === 'gem') { const it = e[1]; sfx.gem(); burst(it.s, it.x, it.y, 22, [GEMCOL[it.k], 0xffffff], 9); shake = 0.1; save.gems[L.idx] = (save.gems[L.idx] || 0) | (1 << it.k); persist(); renderGemHud(); hintEl.textContent = 'You found a gem! \u{1F48E}'; hintEl.classList.remove('off'); hintT = 2.5; }
+      else if (k === 'streak') { sfx.streak(e[1]); multEl.classList.remove('pop'); void multEl.offsetWidth; multEl.classList.add('pop'); }
+      else if (k === 'ghost') { sfx.ghost(); burst(st.s, st.x, st.y, 12, [0xe9e4ff, 0xffffff], 5); }
+      else if (k === 'rocket') sfx.rocket();
       else if (k === 'scrape') { sfx.scrape(); burst(st.s, st.x + Math.sign(st.drift || 1) * 0.5, st.y - 0.2, 5, [0xffffff, 0xffe14d], 3); }
       else if (k === 'funnel') sfx.funnel();
       else if (k === 'funnelOut') { sfx.land(); shake = 0.12; }
@@ -532,6 +615,7 @@
     const t = st.t, r = st.giantT > 0 ? 1 : 0.5;
     // ball
     ball.visible = !st.dead && !(st.invulnT > 0 && Math.floor(t * 12) % 2 === 0);
+    if (st.phaseT > 0) { ball.material.transparent = true; ball.material.opacity = 0.25 + 0.15 * Math.sin(t * 30); } else if (ball.material.opacity !== ball.userData.op) { ball.material.opacity = ball.userData.op; ball.material.transparent = ball.userData.op < 1; }
     const sc = ball.scale.x + (r * 2 - ball.scale.x) * Math.min(1, dt * 12); ball.scale.setScalar(sc);
     W(st.s, st.x, st.y, ball.position);
     if (!st.dead) {
@@ -556,9 +640,23 @@
       if (Math.abs(it.s - st.s) > 70) continue;
       W(it.s, it.x, it.y + (it.type === 'coin' ? 0 : Math.sin(t * 3 + it.s) * 0.12), it.mesh.position);
       if (it.type === 'coin') it.mesh.rotation.y = t * 3 + it.s;
+      else if (it.spinner) { it.spinner.rotation.y = t * 2.2; it.mesh.position.y += Math.sin(t * 2.5) * 0.18; }
     }
     for (const tx of scrollers) tx.offset.y = tx.boost ? -t * 1.5 : -t * 2.2;
     for (const sp of spinners) sp[0].rotation.z = t * sp[1];
+    // trail behind the marble
+    if (save.trail !== 'none' && ball.visible && !st.done && !st.fun) {
+      trailT += dt;
+      while (trailT > 0.022) {
+        trailT -= 0.022; const p = trail[trailI = (trailI + 1) % trail.length]; p.m.visible = true; p.m.position.copy(ball.position);
+        if (save.trail === 'rainbow') { p.max = p.life = 0.45; p.m.material.color.setHSL((t * 0.6) % 1, 0.9, 0.6); p.v.set(0, 0, 0); p.m.scale.setScalar(ball.scale.x * 1.6); }
+        else if (save.trail === 'sparkle') { p.max = p.life = 0.6; p.m.material.color.setHex(Math.random() < 0.5 ? 0xffffff : 0xffe14d); p.v.set((Math.random() - 0.5) * 2, Math.random() * 1.5, (Math.random() - 0.5) * 2); p.m.position.x += (Math.random() - 0.5) * 0.8; p.m.position.y += (Math.random() - 0.3) * 0.8; p.m.scale.setScalar(1); }
+        else { p.max = p.life = 0.9; p.m.material.color.setHex(0xbfeaff); p.v.set((Math.random() - 0.5) * 0.6, 1.4, (Math.random() - 0.5) * 0.6); p.m.scale.setScalar(0.6 + Math.random() * 0.9); }
+      }
+    }
+    for (const p of trail) { if (p.life <= 0) continue; p.life -= dt; const u = p.life / p.max; p.m.position.addScaledVector(p.v, dt);
+      p.m.material.opacity = save.trail === 'bubbles' ? 0.45 * u : save.trail === 'sparkle' ? (Math.sin(p.life * 40) > 0 ? u : 0.2 * u) : 0.75 * u;
+      if (save.trail === 'rainbow') p.m.scale.multiplyScalar(1 - dt * 2.5); if (save.trail === 'sparkle') { p.m.rotation.y += dt * 9; } if (p.life <= 0) p.m.visible = false; }
     for (const p of parts) { if (p.life <= 0) continue; p.life -= dt; p.v.y -= 14 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 8; p.m.rotation.y += dt * 6; if (p.life <= 0) p.m.visible = false; }
 
     // camera: chases from behind along the bends; hovers over funnels
@@ -586,7 +684,8 @@
     // HUD
     barI.style.width = clamp(st.s / L.finishS * 100, 0, 100) + '%';
     const sv = clamp(inp.steer, -1, 1), half = steerEl.clientWidth / 2 - 36; knob.style.transform = 'translateX(' + (sv * half) + 'px)';
-    badge('magnet', POWER.magnet.ch, st.magnetT / 10); badge('giant', POWER.giant.ch, st.giantT / 7); badge('shield', POWER.shield.ch, st.shield ? 1 : 0);
+    badge('magnet', POWER.magnet.ch, st.magnetT / st.m.magnetT); badge('giant', POWER.giant.ch, st.giantT / st.m.giantT); badge('shield', POWER.shield.ch, st.shield ? 1 : 0); badge('ghost', '\u{1F47B}', st.ghost ? 1 : 0);
+    const showMult = st.mult > 1 && !st.done; if (showMult !== multShown || (showMult && multEl.dataset.m != st.mult)) { multShown = showMult; multEl.classList.toggle('off', !showMult); multEl.dataset.m = st.mult; multEl.textContent = '\u00D7' + st.mult; }
     if (hintT > 0) { hintT -= dt; if (hintT <= 0) hintEl.classList.add('off'); }
     if (st.done && winT > 0) { winT -= dt; if (winT <= 0) finish(); }
   }
@@ -597,34 +696,69 @@
     document.querySelectorAll('.diff').forEach(b => b.classList.toggle('on', +b.dataset.d === save.diff));
     const box = $('levels'); box.innerHTML = '';
     let nextUp = -1;
-    C.LEVELS.forEach((lv, i) => { if (nextUp < 0 && i < save.unlocked && !save.stars[save.diff + '_' + i]) nextUp = i; });
+    for (let i = 0; i < NORMAL; i++) if (nextUp < 0 && i < save.unlocked && !save.stars[save.diff + '_' + i]) nextUp = i;
     if (nextUp < 0) nextUp = 0;
-    C.LEVELS.forEach((lv, i) => {
-      const locked = i >= save.unlocked, s = save.stars[save.diff + '_' + i] || 0, b = document.createElement('button');
+    for (let i = 0; i < NORMAL; i++) {
+      const lv = C.LEVELS[i], locked = i >= save.unlocked, s2 = save.stars[save.diff + '_' + i] || 0, gm = save.gems[i] || 0, b = document.createElement('button');
       b.className = 'lvl' + (locked ? ' lock' : '') + (i === nextUp && !locked ? ' next' : '');
-      b.innerHTML = '<div class="n">' + (locked ? '\u{1F512}' : i + 1) + '</div><div class="t">' + lv.name + '</div><div class="s">' + [0, 1, 2].map(k => k < s ? '<b>★</b>' : '★').join('') + '</div>';
+      b.innerHTML = '<div class="n">' + (locked ? '\u{1F512}' : i + 1) + '</div><div class="t">' + lv.name + '</div><div class="s">' + [0, 1, 2].map(k => k < s2 ? '<b>★</b>' : '★').join('') + '</div>' +
+        '<div class="g">' + [0, 1, 2].map(k => '<i class="gm' + ((gm >> k) & 1 ? ' had' : '') + '" style="--c:' + GEMCSS[k] + '"></i>').join('') + '</div>';
       if (!locked) b.onclick = () => { audioOn(); startLevel(i); };
       box.appendChild(b);
-    });
+    }
+    const gc = gemCount(), cave = $('cave'), caveOpen = gc >= CAVE_GEMS;
+    cave.className = 'cave' + (caveOpen ? '' : ' lock');
+    cave.innerHTML = caveOpen ? '⭐ Coin Cave <small>bonus level</small>' : '\u{1F512} Coin Cave <small>find ' + CAVE_GEMS + ' \u{1F48E} to open (' + gc + '/' + CAVE_GEMS + ')</small>';
+    cave.onclick = caveOpen ? () => { audioOn(); startLevel(CAVE); } : null;
     $('play').onclick = () => { audioOn(); startLevel(nextUp); };
-    const sk = $('skins'); sk.innerHTML = '';
-    SKINS.forEach((s, i) => {
-      const locked = save.bank < s.need, b = document.createElement('button');
-      b.className = 'skin' + (i === save.skin ? ' on' : '') + (locked ? ' lock' : ''); b.style.background = s.css; b.dataset.need = s.need; b.setAttribute('aria-label', 'Marble ' + (i + 1));
-      if (!locked) b.onclick = () => { save.skin = i; persist(); renderHome(); };
-      sk.appendChild(b);
-    });
-    $('bank').textContent = save.bank;
+    $('bank').textContent = save.bank; $('gemBank').textContent = gc;
+    $('myMarble').style.background = marbleCss(marbleOf());
     $('sound').textContent = 'Sound: ' + (save.mute ? 'Off' : 'On');
   }
+  let shopTab = 'up';
+  function openShop() { audioOn(); show('home', false); show('shop', true); renderShop(); }
+  function buyFx(btn) { sfx.buy(); const r = btn.getBoundingClientRect(); for (let i = 0; i < 10; i++) { const c = document.createElement('i'); c.className = 'confetti'; c.style.left = (r.left + r.width / 2) + 'px'; c.style.top = (r.top + r.height / 2) + 'px'; c.style.setProperty('--dx', ((Math.random() - 0.5) * 220) + 'px'); c.style.setProperty('--dy', (-60 - Math.random() * 140) + 'px'); c.style.background = RAINBOW[i % 6]; document.body.appendChild(c); setTimeout(() => c.remove(), 900); } }
+  function renderShop() {
+    $('shopCoins').textContent = save.bank; $('shopGems').textContent = gemCount();
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === shopTab));
+    const grid = $('shopGrid'); grid.innerHTML = '';
+    const card = (icon, name, desc, extra, btnHtml, btnCls, onBuy) => {
+      const d = document.createElement('div'); d.className = 'scard';
+      d.innerHTML = '<div class="sicon">' + icon + '</div><div class="sname">' + name + '</div><div class="sdesc">' + desc + '</div>' + (extra || '') + '<button class="buy ' + btnCls + '">' + btnHtml + '</button>';
+      const btn = d.querySelector('.buy'); if (onBuy) btn.onclick = () => onBuy(btn); grid.appendChild(d);
+    };
+    const price = (n, cur) => (cur === 'gem' ? '\u{1F48E} ' : '<i class="coin sm"></i> ') + n;
+    if (shopTab === 'up') for (const u of UPGRADES) {
+      const lvl = save.up[u.id], max = lvl >= u.prices.length, cost = u.prices[lvl], ok = !max && save.bank >= cost;
+      const pips = '<div class="pips">' + u.prices.map((_, k) => '<i class="' + (k < lvl ? 'on' : '') + '"></i>').join('') + '</div>';
+      card(u.icon, u.name, u.desc[Math.min(lvl, u.desc.length - 1)], pips, max ? 'MAX ✔' : price(cost), max ? 'done' : ok ? 'go' : 'no',
+        ok ? btn => { save.bank -= cost; save.up[u.id]++; persist(); buyFx(btn); renderShop(); } : null);
+    }
+    if (shopTab === 'marbles') for (const m of MARBLES) {
+      const own = ownedMarble(m), using = save.marble === m.id, ok = !own && !m.gems && save.bank >= m.price;
+      const icon = '<span class="ball" style="background:' + marbleCss(m) + (m.ghost ? ';opacity:.7' : '') + '"></span>';
+      card(icon, m.name + (m.gems ? ' <small class="leg">LEGENDARY</small>' : ''), m.power, '', using ? '✔ Using' : own ? 'Use' : m.gems ? '\u{1F512} find ' + m.gems + ' \u{1F48E}' : price(m.price),
+        using ? 'done' : own ? 'use' : ok ? 'go' : 'no',
+        using ? null : own ? () => { save.marble = m.id; persist(); sfx.check(); renderShop(); } : ok ? btn => { save.bank -= m.price; save.owned.push(m.id); save.marble = m.id; persist(); buyFx(btn); renderShop(); } : null);
+    }
+    if (shopTab === 'trails') for (const tr of TRAILS) {
+      const own = save.trails.includes(tr.id), using = save.trail === tr.id, ok = !own && save.bank >= tr.price;
+      card(tr.icon, tr.name, tr.id === 'none' ? 'Just the marble' : 'Leaves a ' + tr.name.toLowerCase().replace(' trail', '') + ' trail behind you', '',
+        using ? '✔ Using' : own ? 'Use' : price(tr.price), using ? 'done' : own ? 'use' : ok ? 'go' : 'no',
+        using ? null : own ? () => { save.trail = tr.id; persist(); sfx.check(); renderShop(); } : ok ? btn => { save.bank -= tr.price; save.trails.push(tr.id); save.trail = tr.id; persist(); buyFx(btn); renderShop(); } : null);
+    }
+  }
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => { shopTab = t.dataset.tab; renderShop(); });
+  $('shopBtn').onclick = openShop; $('myMarble').onclick = () => { shopTab = 'marbles'; openShop(); };
+  $('shopBack').onclick = () => { show('shop', false); renderHome(); show('home', true); };
   document.querySelectorAll('.diff').forEach(b => b.onclick = () => { save.diff = +b.dataset.d; persist(); renderHome(); });
   $('sound').onclick = () => { save.mute = !save.mute; persist(); if (!save.mute) { audioOn(); tone(660, 0.1, 'triangle', 0.14); } renderHome(); };
   $('pause').onclick = pause; $('resume').onclick = resume; $('restart').onclick = () => startLevel(levelIdx); $('quit').onclick = goHome;
-  $('next').onclick = () => startLevel(Math.min(C.LEVELS.length - 1, levelIdx + 1)); $('again').onclick = () => startLevel(levelIdx); $('toHome').onclick = goHome;
+  $('next').onclick = () => startLevel(Math.min(NORMAL - 1, levelIdx + 1)); $('again').onclick = () => startLevel(levelIdx); $('toHome').onclick = goHome;
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   renderHome(); requestAnimationFrame(frame);
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
   window.__info = () => { let objs = 0; scene.traverse(() => objs++); return { drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, objects: objs }; };
-  window.__marble = { get st() { return st; }, get L() { return L; }, startLevel, get mode() { return mode; } };
+  window.__marble = { get st() { return st; }, get L() { return L; }, startLevel, get mode() { return mode; }, save: () => save, renderHome, openShop, finish: () => finish() };
 })();

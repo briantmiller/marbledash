@@ -83,6 +83,59 @@ h1 span{color:var(--gold);text-shadow:0 5px 0 #c98600,0 10px 18px rgba(0,0,0,.2)
 .card .row{margin-top:10px}
 @media (prefers-reduced-motion:reduce){#stars b{animation:none}}
 @media (max-width:700px){#levels{grid-template-columns:repeat(3,1fr)}#steer{bottom:30px}}
+
+/* streak, gems */
+#mult{position:absolute;left:16px;top:76px;margin:env(safe-area-inset-top) 0 0 env(safe-area-inset-left);padding:6px 16px;font-size:28px;font-weight:900;color:#fff;background:linear-gradient(135deg,#ff7a1a,#ff3d8b);border-radius:999px;box-shadow:0 4px 0 rgba(0,0,0,.2);transition:opacity .25s}
+#mult.off{opacity:0}
+#mult.pop{animation:pop .4s}
+#powers{top:132px}
+#gemHud{position:absolute;left:16px;top:14px;margin:env(safe-area-inset-top) 0 0 calc(env(safe-area-inset-left) + 150px);padding:10px 14px;display:flex;gap:6px}
+.gm{width:20px;height:24px;display:inline-block;background:#d6dcea;clip-path:polygon(50% 0,100% 38%,50% 100%,0 38%)}
+.gm.had{background:var(--c);opacity:.55}
+.gm.new{background:var(--c);animation:pop .5s;filter:drop-shadow(0 0 6px var(--c))}
+.lvl .g{display:flex;gap:3px}.lvl .g .gm{width:12px;height:15px}
+.lvl.lock .g{display:none}
+.cave{display:block;width:100%;margin-top:12px;padding:14px;border-radius:22px;font-size:24px;font-weight:900;color:#fff;background:linear-gradient(135deg,#3b2a8f,#7a3bd6);box-shadow:0 6px 0 #2a1d66}
+.cave small{display:block;font-size:14px;font-weight:700;opacity:.85}
+.cave.lock{background:#c9cfe0;color:#6f7a99;box-shadow:0 6px 0 rgba(0,0,0,.1)}
+#myMarble{width:66px;height:66px;border-radius:50%;box-shadow:0 5px 0 rgba(0,0,0,.2),inset -6px -8px 0 rgba(0,0,0,.12)}
+.shopbtn{background:var(--pink);box-shadow:0 7px 0 #c43a76}
+/* shop */
+#shop{background:linear-gradient(180deg,#ff9ec7 0%,#ffd6e8 60%,#fff2f8 100%);align-items:flex-start}
+.shopwrap{width:min(980px,96vw);padding:14px 8px 24px;margin:0 auto}
+.shophead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.shophead h2{flex:1;margin:0;font-size:clamp(32px,6vmin,52px);font-weight:900;color:#fff;text-shadow:0 4px 0 #c43a76}
+.tabs{display:flex;gap:10px;margin:14px 0}
+.tab{flex:1;padding:14px 8px;border-radius:20px;font-size:clamp(18px,3vmin,24px);font-weight:900;background:rgba(255,255,255,.6);box-shadow:0 5px 0 rgba(0,0,0,.12)}
+.tab.on{background:#fff;outline:4px solid var(--ink)}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.scard{background:#fff;border-radius:24px;padding:16px 14px;text-align:center;box-shadow:0 6px 0 rgba(0,0,0,.12);display:flex;flex-direction:column;align-items:center;gap:6px}
+.sicon{font-size:52px;line-height:1;height:66px;display:grid;place-items:center}
+.sicon .ball{width:60px;height:60px;border-radius:50%;display:block;box-shadow:inset -6px -8px 0 rgba(0,0,0,.14)}
+.sname{font-size:20px;font-weight:900}
+.sname .leg{display:block;font-size:11px;color:#7a3bd6;letter-spacing:.08em}
+.sdesc{font-size:15px;font-weight:700;opacity:.7;min-height:38px}
+.pips{display:flex;gap:6px}.pips i{width:16px;height:16px;border-radius:50%;background:#e2e6f0}.pips i.on{background:var(--go)}
+.buy{margin-top:auto;width:100%;padding:12px;border-radius:16px;font-size:20px;font-weight:900;display:flex;gap:6px;justify-content:center;align-items:center}
+.buy.go{background:var(--go);color:#fff;box-shadow:0 5px 0 var(--go-d)}
+.buy.use{background:var(--blue);color:#fff;box-shadow:0 5px 0 var(--blue-d)}
+.buy.done{background:#e9f9ee;color:var(--go-d)}
+.buy.no{background:#eef1f7;color:#9aa6c0}
+.buy:active{transform:translateY(3px)}
+.coin.sm{width:20px;height:20px;border-width:2px}
+.confetti{position:fixed;width:12px;height:12px;border-radius:3px;pointer-events:none;z-index:9;animation:conf .9s ease-out forwards}
+@keyframes conf{to{transform:translate(var(--dx),var(--dy)) rotate(540deg);opacity:0}}
+/* win card */
+.winrow{display:flex;gap:14px;justify-content:center;align-items:center;margin:8px 0}
+.winrow .chip{font-size:24px}
+#winGems{display:flex;gap:8px}#winGems .gm{width:28px;height:34px}
+.chest{font-size:64px;line-height:1;background:none;padding:6px 20px;animation:wobble 1.2s infinite;display:flex;flex-direction:column;align-items:center;margin:2px auto}
+.chest small{font-size:16px;font-weight:900;color:var(--pink)}
+.chest.open{animation:pop .5s}
+.chest.open b{font-size:34px;color:#e29a00}
+@keyframes wobble{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(-10deg)}85%{transform:rotate(10deg)}95%{transform:rotate(-5deg)}}
+#unlocks div{font-size:18px;font-weight:900;color:#7a3bd6;margin:4px 0}
+@media (prefers-reduced-motion:reduce){.chest{animation:none}}
 </style>
 </head>
 <body>
@@ -90,6 +143,8 @@ h1 span{color:var(--gold);text-shadow:0 5px 0 #c98600,0 10px 18px rgba(0,0,0,.2)
 
 <div id="hud" class="layer hidden">
   <div id="coins" class="pill"><i class="coin"></i><span id="coinN">0</span></div>
+  <div id="gemHud" class="pill"></div>
+  <div id="mult" class="off">&times;2</div>
   <div id="prog" class="pill"><div class="name" id="lvlName"></div><div id="bar"><i></i></div></div>
   <button id="pause" class="pill" aria-label="Pause">II</button>
   <div id="powers"></div>
@@ -107,12 +162,32 @@ h1 span{color:var(--gold);text-shadow:0 5px 0 #c98600,0 10px 18px rgba(0,0,0,.2)
       <button class="diff" data-d="2">Hard<b>fast, no walls</b></button>
     </div>
     <div id="levels"></div>
-    <div class="row" id="skins"></div>
+    <button id="cave" class="cave"></button>
     <div class="foot">
       <div class="pill chip"><i class="coin"></i><span id="bank">0</span></div>
+      <div class="pill chip">&#x1F48E; <span id="gemBank">0</span></div>
+      <button id="myMarble" aria-label="Choose marble"></button>
+      <button class="big shopbtn" id="shopBtn">&#x1F6CD;&#xFE0F; Shop</button>
       <button class="big" id="play">&#9654; PLAY</button>
       <button class="mid" id="sound">Sound: On</button>
     </div>
+  </div>
+</div>
+
+<div id="shop" class="layer screen hidden">
+  <div class="shopwrap">
+    <div class="shophead">
+      <button class="mid" id="shopBack">&#9664; Back</button>
+      <h2>Shop</h2>
+      <div class="pill chip"><i class="coin"></i><span id="shopCoins">0</span></div>
+      <div class="pill chip">&#x1F48E; <span id="shopGems">0</span></div>
+    </div>
+    <div class="tabs">
+      <button class="tab on" data-tab="up">&#x2B06;&#xFE0F; Upgrades</button>
+      <button class="tab" data-tab="marbles">&#x1F534; Marbles</button>
+      <button class="tab" data-tab="trails">&#x1F308; Trails</button>
+    </div>
+    <div id="shopGrid" class="sgrid"></div>
   </div>
 </div>
 
@@ -128,7 +203,9 @@ h1 span{color:var(--gold);text-shadow:0 5px 0 #c98600,0 10px 18px rgba(0,0,0,.2)
   <div class="card">
     <h2 id="winTitle">You did it!</h2>
     <div id="stars"></div>
-    <p><i class="coin"></i><span id="winCoins"></span></p>
+    <div class="winrow"><span class="pill chip"><i class="coin"></i><span id="winCoins"></span></span><span id="winGems"></span></div>
+    <button id="chest" class="chest"></button>
+    <div id="unlocks"></div>
     <div class="row"><button class="big" id="next">Next level &#9654;</button></div>
     <div class="row"><button class="mid" id="again">Play again</button><button class="mid" id="toHome">Levels</button></div>
   </div>
