@@ -3,9 +3,9 @@
   'use strict';
   const R = 0.5, G = 26, JUMP = 12.5, PADJUMP = 17;
   const DIFFS = [
-    { name: 'Easy', speed: 7, gap: 0.7, width: 1.2, lat: 6, spd: 0.7 },
-    { name: 'Medium', speed: 9, gap: 1, width: 1, lat: 7.5, spd: 1 },
-    { name: 'Hard', speed: 11, gap: 1.2, width: 0.88, lat: 9, spd: 1.3 }
+    { name: 'Easy', speed: 10.5, gap: 0.7, width: 1.2, lat: 8, spd: 0.7 },
+    { name: 'Medium', speed: 13.5, gap: 1, width: 1, lat: 10, spd: 1 },
+    { name: 'Hard', speed: 16.5, gap: 1.2, width: 0.88, lat: 12, spd: 1.3 }
   ];
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -55,7 +55,7 @@
     },
     hops(b, sd) {
       const g = (3.2 + 1.2 * b.d) / b.main.len;
-      b.br(sd, { t1: .26 }).c(4); b.br(sd, { t0: .26 + g, t1: .6 }).c(4).w('shield', .5, 0); b.br(sd, { t0: .6 + g }).c(5);
+      b.br(sd, { t1: .4 }).c(6).w('shield', .5, 0); b.br(sd, { t0: .4 + g }).c(7);
     }
   };
   const S = { // sections: (b, ...args)
@@ -122,20 +122,20 @@
         else { b.o(type, t, x, { d: i > 2 ? 1 : 0 }); b.c(3, -x, t - .08, t + .08); }
       }
     },
-    hops(b, n, len) { b.p(6); for (let i = 0; i < (n || 3); i++) { b.g(len || 3).c(3); b.p(12).c(3); } },
-    steps(b, n) { b.p(8).c(2); for (let i = 0; i < (n || 3); i++) { b.p(18, { dy: 2.6 }).c(4); b.g(2.5).c(3); } b.p(14).c(3); },
+    hops(b, n, len) { b.p(6); for (let i = 0; i < (n || 3); i++) { b.g(len || 3).c(3); b.p(12 * b.k).c(4); } },
+    steps(b, n) { b.p(8).c(2); for (let i = 0; i < (n || 3); i++) { b.p(16 * b.k, { dy: 2.6 }).c(5); b.g(2.5).c(3); } b.p(14).c(3); },
     boostJump(b, gap, drop) {
       b.p(14).boost(.3).c(5, 0, .4, 1); b.p(12, { dy: 4, rail: 2 });
       b.g(gap || 6, { dy: -(drop || 3) }).c(5, 0, 0, 1, 0, 2.6); b.p(40).c(6, 0, .45, .9);
     },
-    padJump(b, gap) { b.p(12).jpad(.8).c(3, 0, .1, .6); b.g(gap || 7).c(6, 0, 0, 1, 0, 4.8); b.p(18).c(4, 0, .45, .9); },
-    movers(b, n) { b.p(6); for (let i = 0; i < (n || 2); i++) { b.g(2.5); b.p(12, { move: [2.3, 1.2, i * 3.1], rail: 1 }); } b.g(2.5); b.p(12).c(4); },
+    padJump(b, gap) { b.p(22).jpad(.85).c(4, 0, .1, .7); b.g(gap || 7).c(6, 0, 0, 1, 0, 4.8); b.p(18).c(4, 0, .45, .9); },
+    movers(b, n) { b.p(6); for (let i = 0; i < (n || 2); i++) { b.g(2.5); b.p(12 * b.k, { move: [2.3, 1.2, i * 3.1], rail: 1 }); } b.g(2.5); b.p(12 * b.k).c(4); },
     narrow(b) { S.sweep(b, 30, 100, -3, 5, { w: 4.2, rail: 1 }, 2); S.sweep(b, 30, -100, -3, 5, { w: 4.2, rail: 1 }, 2); b.p(6).c(2); },
     field(b, type) { b.p(26, { w: 7 }).o(type, .25, 0).o(type, .5, -.7).o(type, .5, .7).o(type, .78, 0, { d: 1 }).c(4, -.4, .3, .45, .4).c(4, .4, .58, .72, -.4); },
-    strips(b, n) { n = n || 2; b.p(11 * n + 6); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spikes', t, 0, { hw: 5, hd: .5 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
-    spin(b, n) { n = n || 1; b.p(16 * n + 6, { w: 7 }); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spinner', t, 0, { spd: i % 2 ? -1.7 : 1.6 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
-    smash(b) { b.p(28, { w: 7 }).w('giant', .08, 0).o('block', .32, -.75).o('block', .32, .75).o('bumper', .5, 0).o('block', .68, 0).o('block', .88, -.75).o('block', .88, .75).c(8, 0, .22, .95); },
-    fork(b, l, r, len) { b.p(10, { w: 11 }).c(3, -.55, .3, .9).c(3, .55, .3, .9); b.fork(len || 40); B[l](b, -1); B[r](b, 1); b.p(10, { w: 11 }).c(3); },
+    strips(b, n) { n = n || 2; b.p((12 * n + 6) * b.k); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spikes', t, 0, { hw: 5, hd: .5 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
+    spin(b, n) { n = n || 1; b.p((14 * n + 6) * b.k, { w: 7 }); for (let i = 0; i < n; i++) { const t = (i + .8) / (n + .6); b.o('spinner', t, 0, { spd: i % 2 ? -1.7 : 1.6 }).c(3, 0, t - .09, t + .09, 0, 1.8); } },
+    smash(b) { b.p(34, { w: 8 }).w('giant', .08, 0).o('block', .3, -.8).o('block', .3, .8).o('block', .58, 0).o('block', .86, -.8).o('block', .86, .8).c(8, 0, .22, .95); },
+    fork(b, l, r, len) { b.p(10, { w: 13 }).c(3, -.55, .3, .9).c(3, .55, .3, .9); b.fork((len || 40) * Math.max(1, b.k * 0.85)); B[l](b, -1); B[r](b, 1); b.p(12, { w: 13 }).c(3); },
     // a bonus track beside the main one: jump across to get in, it curves back by itself
     sideLane(b, sd, type, pw) {
       b.p(14).c(3); b.lane(sd, 'run', { t0: .3 }).c(4);
@@ -145,7 +145,7 @@
     // a side road that peels off and skips the jumps
     bypass(b, sd) {
       b.p(14).c(3, -sd * .4); b.lane(sd, 'in');
-      for (let i = 0; i < 2; i++) { b.g(3).c(3); b.lane(sd, 'run'); b.p(12).c(4); b.lane(sd, 'run').c(2); }
+      for (let i = 0; i < 2; i++) { b.g(3).c(3); b.lane(sd, 'run'); b.p(12 * b.k).c(4); b.lane(sd, 'run').c(2); }
       b.g(3).c(3); b.lane(sd, 'run'); b.p(14).c(3, -sd * .4); b.lane(sd, 'out');
     }
   };
@@ -200,7 +200,7 @@
     const lane = (p, xf) => xf * (p.w / 2 - 0.8);
     const at = (t, xf) => { const ss = cur.s0 + t * cur.len; return { s: ss, x: cxBase(cur, ss) + lane(cur, xf || 0), y: yAt(cur, ss) }; };
     const b = {
-      d, main: null,
+      d, main: null, k: D.speed / 9,
       p(len, o) {
         o = o || {};
         cur = { kind: 'p', s0: s, s1: s + len, len, cx0: cx, cx1: cx + (o.dx || 0), y0: y, y1: y + (o.dy || 0), w: (o.w || 6) * D.width, rail: d <= (o.rail || 0), move: null, sides: [] };
@@ -224,7 +224,7 @@
         return b;
       },
       fork(len) {
-        cur = { kind: 'gap', void: true, s0: s, s1: s + len, len, cx0: cx, cx1: cx, y0: y, y1: y, w: 11 * D.width, rail: false, move: null, sides: [] };
+        cur = { kind: 'gap', void: true, s0: s, s1: s + len, len, cx0: cx, cx1: cx, y0: y, y1: y, w: 13 * D.width, rail: false, move: null, sides: [] };
         L.pieces.push(cur); b.main = cur; s += len; return b;
       },
       sp(off0, off1, o) {
@@ -267,7 +267,7 @@
       hint(txt, t) { L.hints.push({ s: cur.s0 + (t || 0) * cur.len, txt, shown: false }); return b; },
       end() { b.p(30, { rail: 2 }); L.finishS = cur.s0 + 9; L.finishW = cur.w; L.finishX = cur.cx0; L.finishY = cur.y0; return b; }
     };
-    for (const sec of def.seq) { if (s - lastCk >= 45) wantCk = true; S[sec[0]].apply(null, [b].concat(sec.slice(1))); }
+    for (const sec of def.seq) { if (s - lastCk >= 45) wantCk = true; const n0 = L.pieces.length; S[sec[0]].apply(null, [b].concat(sec.slice(1))); for (let i = n0; i < L.pieces.length; i++) L.pieces[i].sec = sec[0]; }
     b.end();
     let th = 0;
     L.pieces.forEach((p, i) => {
@@ -342,6 +342,14 @@
     if (u >= 1) { st.fun = null; st.s = p.sc + 0.3; st.x = p.cx; st.y = p.y1 + R + 0.02; st.vy = -2; st.vx = 0; st.ev.push(['funnelOut']); }
   }
 
+  // sideways pull in a bend: towards the outside of the turn, stronger in tighter turns and at higher speed
+  function drift(L, st) {
+    const p = pieceAt(L, st.s); if (!p.turn || p.kind !== 'p') return 0;
+    const lim = 0.75 * L.D.lat; return clamp(p.turn / p.len * Math.max(0, st.vs) * 5, -lim, lim);
+  }
+  // scraping along a wall slows the marble a little
+  function scrape(st, dt) { st.vs *= 1 - 0.5 * dt; st.scrapeT = (st.scrapeT || 0) + dt; if (st.scrapeT > 0.35) { st.scrapeT = 0; st.ev.push(['scrape']); } }
+
   function step(st, L, inp, dt) {
     const D = L.D; st.t += dt; const t = st.t;
     if (st.dead) { st.deadT -= dt; if (st.deadT <= 0) { place(st, L); st.vs = L.D.speed * 0.6; st.invulnT = 2; st.tries++; st.ev.push(['respawn']); } return; }
@@ -355,7 +363,7 @@
 
     // Speed follows the hill: faster rolling downhill, a little slower uphill (never below 80% of normal), momentum carries.
     const vBase = D.speed * (st.boostT > 0 ? 1.8 : 1), gs = st.grounded && st.gp ? slopeOf(st.gp) : 0;
-    let target = st.done ? 0 : vBase * clamp(1 - gs * 2.4, 0.8, 1.9), up, down;
+    let target = st.done ? 0 : vBase * clamp(1 - gs * 2.4, 0.8, 1.7), up, down;
     if (st.done) { up = 0; down = 10; }
     else if (!st.grounded) { target = Math.max(target, vBase); up = 8; down = 0; }
     else if (st.gp && st.gp.lift) { target = Math.max(D.speed, Math.min(st.vs, vBase * 1.2)); up = 14; down = 6; }
@@ -365,7 +373,8 @@
     else { up = 14; down = 2.5; }
     st.vs += clamp(target - st.vs, -down * dt, up * dt);
     const k = st.stun > 0 ? 1.5 : (st.grounded ? 12 : 7);
-    st.vx += ((st.done ? 0 : inp.steer) * D.lat - st.vx) * Math.min(1, k * dt);
+    st.drift = st.done ? 0 : drift(L, st);
+    st.vx += ((st.done ? 0 : inp.steer) * D.lat + st.drift - st.vx) * Math.min(1, k * dt);
     if (inp.jump) st.jumpBuf = 0.15; else if (st.jumpBuf > 0) st.jumpBuf -= dt;
     let jumped = false;
     if (st.jumpBuf > 0 && st.coyote > 0 && !st.done) {
@@ -402,13 +411,13 @@
       } else if (!p.void && foot > base - 0.7) { const c = cxAt(p, st.s, t); a = c - p.w / 2; b2 = c + p.w / 2; } else ok = false;
       if (ok) {
         const lo = a + r + 0.15, hi = Math.max(lo, b2 - r - 0.15), m = 12 * dt;
-        if (st.x > hi) { st.x = Math.max(hi, st.x - Math.max(m, st.x - hi - 1.5)); if (st.vx > 0) st.vx = 0; }
-        if (st.x < lo) { st.x = Math.min(lo, st.x + Math.max(m, lo - st.x - 1.5)); if (st.vx < 0) st.vx = 0; }
+        if (st.x > hi) { st.x = Math.max(hi, st.x - Math.max(m, st.x - hi - 1.5)); if (st.vx > 0) { if (st.drift > 0.5) scrape(st, dt); st.vx = 0; } }
+        if (st.x < lo) { st.x = Math.min(lo, st.x + Math.max(m, lo - st.x - 1.5)); if (st.vx < 0) { if (st.drift < -0.5) scrape(st, dt); st.vx = 0; } }
       }
     } else if (st.grounded && st.gp && st.gp.rail) {
       const q = st.gp, c = cxAt(q, st.s, t), lim = Math.max(0.1, q.w / 2 - r - 0.15);
-      if (q.railR && st.x > c + lim) { st.x = c + lim; if (st.vx > 0) st.vx = 0; }
-      if (q.railL && st.x < c - lim) { st.x = c - lim; if (st.vx < 0) st.vx = 0; }
+      if (q.railR && st.x > c + lim) { st.x = c + lim; if (st.vx > 0) { if (st.drift > 0.5) scrape(st, dt); st.vx = 0; } }
+      if (q.railL && st.x < c - lim) { st.x = c - lim; if (st.vx < 0) { if (st.drift < -0.5) scrape(st, dt); st.vx = 0; } }
     }
     for (const q of p.sides) {
       if (!q.wall || st.s < q.s0 || st.s > q.s1) continue;
@@ -471,6 +480,6 @@
     if (!st.done && st.s >= L.finishS) { st.done = true; st.ev.push(['finish']); }
   }
 
-  const api = { R, DIFFS, LEVELS, funnelPos, build, newState, step, ground, intervals, slopeOf, pieceAt, cxAt, cxBase, yAt, moveOff, obX };
+  const api = { R, DIFFS, LEVELS, funnelPos, drift, build, newState, step, ground, intervals, slopeOf, pieceAt, cxAt, cxBase, yAt, moveOff, obX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MarbleCore = api;
 })(typeof self !== 'undefined' ? self : this);

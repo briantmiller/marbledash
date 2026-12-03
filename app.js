@@ -46,6 +46,7 @@
     power() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.14, 'triangle', 0.14, 0, i * 0.07)); },
     check() { tone(660, 0.12, 'triangle', 0.14); tone(990, 0.2, 'triangle', 0.14, 0, 0.1); },
     smash() { tone(180, 0.2, 'square', 0.1, 50); },
+    scrape() { tone(90, 0.18, 'sawtooth', 0.05, 60); },
     funnel() { tone(220, 2.5, 'triangle', 0.07, 880); tone(330, 2.5, 'sine', 0.04, 1320); },
     finish() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.16, 0, i * 0.13)); }
   };
@@ -490,6 +491,7 @@
       const k = e[0];
       if (k === 'coin') { sfx.coin(); hudCoins.textContent = st.coins; burst(e[1].s, e[1].x, e[1].y, 4, [0xffe14d, 0xffffff], 4); }
       else if (k === 'jump') sfx.jump();
+      else if (k === 'scrape') { sfx.scrape(); burst(st.s, st.x + Math.sign(st.drift || 1) * 0.5, st.y - 0.2, 5, [0xffffff, 0xffe14d], 3); }
       else if (k === 'funnel') sfx.funnel();
       else if (k === 'funnelOut') { sfx.land(); shake = 0.12; }
       else if (k === 'land') sfx.land();
